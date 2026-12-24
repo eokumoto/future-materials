@@ -147,6 +147,7 @@
     try { if (file.size > 60e6) throw new Error('big'); raw = STL.read(await file.arrayBuffer()); job++; s.part = 'own'; go('where'); }
     catch (e) { console.warn(e); if (s.step !== 'home') go('home'); $('trouble').textContent = TROUBLE[e.message] || 'That file could not be opened.'; fit(); }
   }
+  if (matchMedia('(pointer: coarse)').matches) $('file').removeAttribute('accept'); // iPhones don't know STL files and would gray them all out. Anything else picked gets an error message
   $('open').addEventListener('click', () => $('file').click()); $('file').addEventListener('change', (e) => { openFile(e.target.files[0]); e.target.value = ''; });
   addEventListener('dragover', (e) => e.preventDefault()); addEventListener('drop', (e) => { e.preventDefault(); openFile(e.dataTransfer.files[0]); });
 
