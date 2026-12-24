@@ -2,6 +2,8 @@
 
 A 3D print is a stack of layers, and it splits between them. Which Way Up shows people who print hooks, brackets and handles which way to lay a part on the printer so it holds the most weight, before they spend the plastic. Made for the Future Materials hackathon.
 
+Try it: https://which-way-up.vercel.app
+
 Pick a part off the wall or open your own STL file, choose where it gets pulled, choose which way up to print it, and watch it break. Then compare all three ways up, with the grams of plastic and support each one takes.
 
 ## Run it
