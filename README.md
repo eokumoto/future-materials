@@ -44,7 +44,9 @@ They need [Playwright](https://playwright.dev) and the page served as above:
 - Weights on your own part count as crushing it at 51 MPa. The datasheet has no number for squashing, so that one is a careful guess.
 - A weight that leans on a slope pushes on it with only part of its weight. The rest sits on the base, and that part isn't loaded.
 - A part on a table is treated as stuck down, so it can't tip over, and thin legs can't buckle.
-- Loading stops at 500 kg.
+- Loading stops at 500 kg (1,100 lb). Weights show in lb or kg; everything is worked out in kg.
+- The everyday weight is a fifth of the breaking weight, a [common rule for shelves](https://qidi3d.com/blogs/print-lab/3d-printed-shelf-brackets-load-capacity-design), not a tested limit.
+- For scale, CNC Kitchen broke a different PLA hook, with 3 walls and 30% infill, at [72 kg lying down and 44 kg standing up](https://www.cnckitchen.com/blog/the-difference-of-pla-and-pla-tested-feat-polymaker).
 - It leaves out heat, slow sagging over months, knocks and screws pulling out of the wall.
 - The exact kilograms change with the size of the cubes, most of all at sharp inside corners. On the wall bracket the weakest position moved between 72 and 102 kg from 5,000 to 14,000 cubes, while the best position stayed the best. Trust the order more than the number, and stay well under it.
 

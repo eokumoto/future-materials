@@ -116,13 +116,13 @@ function makeScene(canvas) {
   function putScrews(to, list = []) { for (const [x, y, z] of list) { const s = add(to, screwHead, screwMat, x, y, z); add(s, new T.BoxGeometry(4.2, 0.9, 0.5), slotMat, 0, 0, 1.5, false).rotation.z = 0.6; add(s, new T.BoxGeometry(0.9, 4.2, 0.5), slotMat, 0, 0, 1.5, false).rotation.z = 0.6; } }
 
   // The luggage scale that does the pulling. Its own -y points the way it pulls.
-  const scale = new T.Group(), ring = new T.Group(); lab.add(scale); let eyelet, screen, writeScreen;
+  const scale = new T.Group(), ring = new T.Group(); lab.add(scale); let eyelet, screen, writeScreen, unit = 'lb', reading = '0';
   {
     const dark = standard(0x2a2c33, 0.4), web = standard(0xc8361f, 0.8), steel = standard(0xd5d8de, 0.25, 1);
     scale.add(ring); eyelet = add(scale.parent, new T.CylinderGeometry(1.4, 1.4, 11, 16), steel, 0, 0, 0); eyelet.visible = false; add(ring, new T.TorusGeometry(1, 0.13, 14, 48), steel);
     add(scale, new T.CylinderGeometry(1.5, 1.5, 12, 14), steel, 0, -6, 0); add(scale, block(30, 44, 13, 7), dark, 0, -32, 0);
     const c = document.createElement('canvas'); c.width = 256; c.height = 160; screen = new T.CanvasTexture(c); screen.colorSpace = T.SRGBColorSpace;
-    writeScreen = (text) => { const x = c.getContext('2d'); x.fillStyle = '#cfe0b8'; x.fillRect(0, 0, 256, 160); x.fillStyle = '#1c2616'; x.textAlign = 'right'; x.font = '700 104px "Big Shoulders Display", "Arial Narrow", sans-serif'; x.fillText(text, 188, 116); x.font = '700 42px "Big Shoulders Display", "Arial Narrow", sans-serif'; x.fillText('kg', 240, 116); screen.needsUpdate = true; };
+    writeScreen = (text) => { reading = text; const x = c.getContext('2d'); x.fillStyle = '#cfe0b8'; x.fillRect(0, 0, 256, 160); x.fillStyle = '#1c2616'; x.textAlign = 'right'; x.font = '700 104px "Big Shoulders Display", "Arial Narrow", sans-serif'; x.fillText(text, 188, 116, 172); x.font = '700 42px "Big Shoulders Display", "Arial Narrow", sans-serif'; x.fillText(unit, 240, 116); screen.needsUpdate = true; };
     add(scale, new T.PlaneGeometry(23, 14.4), new T.MeshStandardMaterial({ map: screen, roughness: 0.25, emissive: 0xffffff, emissiveMap: screen, emissiveIntensity: 0.25 }), 0, -25, 6.7, false);
     add(scale, new T.CylinderGeometry(3, 3, 2, 24).rotateX(Math.PI / 2), web, 0, -43, 6.8, false);
     add(scale, new T.BoxGeometry(12, 26, 2.4), web, 0, -65, 0); add(scale, new T.TorusGeometry(9, 2.2, 10, 30), web, 0, -85, 0);
@@ -318,6 +318,7 @@ function makeScene(canvas) {
 
   return {
     calm,
+    unit(name, text) { unit = name; writeScreen(text); dirty = true; },
     whenTurned(fn) { turned = fn; }, // the home view moved, so the buttons over the parts have to follow
     room(x, y, w, h) { room = { x, y, w: Math.max(80, w), h: Math.max(80, h) }; dirty = true; },
     spots(moving) { // where each hung part sits on screen, so its button can sit on top of it

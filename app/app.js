@@ -2,13 +2,18 @@
   const $ = (id) => document.getElementById(id), app = $('app');
   const PULLS = { down: 'Down', out: 'Straight out', side: 'Sideways' }, pulls = (p) => p.pulls || PULLS;
   const OWN = { name: 'Your part', ways: { back: 'Wall side down', side: 'On its side', stand: 'Standing up' }, tableWays: { back: 'Standing up', side: 'On its side', stand: 'On its back' }, pulls: { top: 'Weight on top', down: 'Pulled down', out: 'Straight out', side: 'Sideways' }, tablePulls: { top: 'Weight on top', lean: 'Leaning on it', side: 'Pulled sideways' } };
-  const LOADS = { scale: ['Pull until it snaps', 'Pulling…', ''], shelf: ['Add weight until it snaps', 'Adding weight…', ' The weight is spread evenly along the shelf.'], weight: ['Add weight until it snaps', 'Adding weight…', ' The weight is spread over the patch it sits on. Squashing counts as breaking at 51 MPa too, which is a careful guess.'], tools: ['Add tools until it snaps', 'Adding tools…', ' The weight is spread evenly along the peg.'] };
-  const CLOSE = 0.9, STURDY = 40, PLENTY = 500; // within 10% counts as equally strong: the estimate isn't finer than that. Loading stops at PLENTY: nobody hangs more on a print
+  const LOADS = { scale: ['Pull until it snaps', 'Pulling…', ''], shelf: ['Add weight until it snaps', 'Adding weight…', ' The weight is spread evenly along the bracket. A shelf that sticks out further than its bracket breaks it sooner.'], weight: ['Add weight until it snaps', 'Adding weight…', ' The weight is spread over the patch it sits on. Squashing counts as breaking at 51 MPa too, which is a careful guess.'], tools: ['Add tools until it snaps', 'Adding tools…', ' The weight is spread evenly along the peg.'] };
+  const CLOSE = 0.9, STURDY = 40, PLENTY = 500, MARGIN = 5; // MARGIN: everyday use should stay under a fifth of the breaking weight, a common rule for shelves. Within 10% counts as equally strong: the estimate isn't finer than that. Loading stops at PLENTY: nobody hangs more on a print
   const s = { step: 'home', part: null, pull: 'down', way: 'back' };
-  let view, run = 0, raw = null, own = null, known = {}, pictures = {}, waiting = null;
+  let view, reading = 0, run = 0, raw = null, own = null, known = {}, pictures = {}, waiting = null;
 
   const kind = () => (s.pull === 'lean' ? 'weight' : s.pull === spec().pull ? spec().load : 'scale'), loading = () => LOADS[kind()]; // pulled any other way than usual, it's a scale that pulls
   const kg = (v) => (v >= PLENTY ? `${PLENTY}+` : v >= 200 ? String(Math.round(v / 10) * 10) : v < 2.95 ? v.toFixed(1) : String(Math.round(v)));
+  // Everything is worked out in kg and compared in kg. Pounds are only for showing, from the rounded kg, so weights that tie in one also tie in the other.
+  let unit = 'lb'; try { if (localStorage.getItem('unit') === 'kg') unit = 'kg'; } catch { /* private window: starts in lb */ }
+  const amount = (v) => { const k = kg(v), n = parseFloat(k); if (unit === 'kg') return k; const lb = n * 2.20462; return (n < 2.95 ? lb.toFixed(1) : (lb >= 440 ? Math.round(lb / 10) * 10 : Math.round(lb)).toLocaleString('en-US')) + (k.endsWith('+') ? '+' : ''); };
+  const weight = (v) => `${amount(v)}\u00a0${unit}`, about = (v) => `<span data-kg="${v}">${weight(v)}</span>`, put = (e, v) => { e.dataset.kg = v; e.textContent = weight(v); };
+  const reach = (p) => { let z = 0; for (let i = 2; i < p.tris.length; i += 3) z = Math.max(z, p.tris[i]); if (unit === 'kg') return `${(z / 10).toFixed(0)}\u00a0cm`; const n = Math.round(z / 12.7) / 2; return `${n % 1 ? Math.floor(n) + '½' : n}\u00a0inches`; };
   const low = (t) => t[0].toLowerCase() + t.slice(1), spec = () => (s.part === 'own' ? own : PARTS[s.part]), ways = () => (s.part === 'own' ? (own.table ? OWN.tableWays : OWN.ways) : spec().ways);
   const grams = (g) => (g < 1.5 ? 'about a gram' : `about ${Math.round(g)} g`);
   const holds = () => known.pulls[s.pull].holds, support = (w) => known.about.ways[w].support;
@@ -35,8 +40,8 @@
 
   const choices = (legend, name, list, on, art) => `<fieldset class="${art ? 'pictures' : ''}"><legend class="sr">${legend}</legend>${Object.entries(list).map(([k, t]) => `<label><input type="radio" name="${name}" value="${k}" ${k === on ? 'checked' : ''}>${art ? `<img src="${art[k]}" width="360" height="280" alt="">` : ''}<span>${t}</span></label>`).join('')}</fieldset>`;
   function say(title, text, body, next) {
-    text = text.replace(/(\d) (kg|g)\b/g, '$1\u00a0$2');
-    $('title').textContent = title; $('text').textContent = text; $('body').innerHTML = body; $('next').hidden = !next; $('next').textContent = next || ''; $('next').disabled = false; fit();
+    text = text.replace(/(\d) g\b/g, '$1\u00a0g');
+    $('title').textContent = title; $('text').innerHTML = text; $('body').innerHTML = body; $('next').hidden = !next; $('next').textContent = next || ''; $('next').disabled = false; fit();
   }
   const picked = (fn) => { $('body').onchange = (e) => fn(e.target.value); };
   function fit() { // keep the 3D view in the space the card leaves free
@@ -52,7 +57,7 @@
     view.field(known.about.grid, now.fields[way].slice(), now.most, now.give);
     const tick = (t) => {
       if (mine !== run) return; start ??= t; const k = time ? Math.min(1, (t - start) / time) : 1, most = Math.min(r.kg, PLENTY), v = most * k ** 1.3;
-      count(v); view.strain(v / r.kg, kg(v), k ** 1.3); if (k < 1) return requestAnimationFrame(tick);
+      count(v); view.strain(v / r.kg, amount(v), k ** 1.3); reading = v; if (k < 1) return requestAnimationFrame(tick);
       if (r.kg < PLENTY) view.snap(r); done();
     };
     requestAnimationFrame(tick);
@@ -96,7 +101,7 @@
       const p = spec(), show = () => { place(p); view.onWall(s.pull); }; show();
       const ask = () => { const title = p.pulls ? 'How will it get used?' : 'Which way will it get pulled?'; const note = () => (p.low && s.pull === 'top' ? 'This spot sits right on the table, so weight here only squashes it.' : ''); say(title, note(), choices(title, 'pull', pulls(p), s.pull), 'Put it on the printer'); picked((v) => { s.pull = v; show(); $('text').textContent = note(); fit(); }); };
       if (s.part === 'own' || s.pull !== p.pull) return ask(); // built-in parts have an obvious use, so it's already picked
-      say(p.use, p.note || '', '<button type="button" class="plain" id="change">Change</button>', 'Put it on the printer');
+      say(p.use, [`It sticks out ${reach(p)} from the wall.`, p.note].filter(Boolean).join(' '), '<button type="button" class="plain" id="change">Change</button>', 'Put it on the printer');
       $('change').onclick = () => { ask(); $('body').querySelector('input:checked').focus({ preventScroll: true }); };
     },
     way() {
@@ -112,10 +117,10 @@
     snap() {
       view.onWall(s.pull, s.way); say('Working out the stress…', '', '');
       when(() => known.pulls[s.pull], () => {
-        const r = holds()[s.way], w = $('weight'); $('title').textContent = loading()[1]; w.hidden = false; w.className = ''; w.textContent = '0 kg'; fit();
-        load(s.way, (v) => { w.textContent = `${kg(v)} kg`; }, () => {
-          const b = best(), top = holds()[b].kg, win = kg(r.kg) === kg(top), fine = r.kg >= PLENTY; w.className = fine ? '' : 'snapped'; if (fine) return say('It didn’t break.', `That is ${PLENTY} kg, so we stopped there.`, '', 'See how to print it');
-          say(r.split ? 'It split between two layers.' : r.crushed ? 'The plastic got crushed.' : 'The plastic itself broke.', win ? 'No other way up holds more.' : `That is ${grams(known.about.grams)} of plastic in the trash. Another way up holds about ${kg(top)} kg.`, '', win ? 'See how to print it' : 'Show me that way');
+        const r = holds()[s.way], w = $('weight'); $('title').textContent = loading()[1]; w.hidden = false; w.className = ''; put(w, 0); w.textContent = `0\u00a0${unit}`; fit();
+        load(s.way, (v) => put(w, v), () => {
+          const b = best(), top = holds()[b].kg, win = kg(r.kg) === kg(top), fine = r.kg >= PLENTY; w.className = fine ? '' : 'snapped'; if (fine) return say('It didn’t break.', `We stopped adding at ${about(PLENTY - 0.1)}.`, '', 'See how to print it');
+          say(r.split ? 'It split between two layers.' : r.crushed ? 'The plastic got crushed.' : 'The plastic itself broke.', win ? 'No other way up holds more.' : `That is ${grams(known.about.grams)} of plastic in the trash. Another way up breaks at about ${about(top)}.`, '', win ? 'See how to print it' : 'Show me that way');
           $('next').focus({ preventScroll: true });
         });
       });
@@ -124,11 +129,12 @@
       const b = best(), h = holds(), top = Math.max(...Object.values(h).map((x) => x.kg)), names = ways(), g = support(b); view.onBench(b, plan(b));
       const rows = Object.keys(names).sort((x, y) => (y === b) - (x === b) || h[y].kg - h[x].kg), tie = rows.find((w) => w !== b && h[w].kg >= top * CLOSE);
       const more = tie && g - support(tie) > 0.2 ? ` ${names[tie]} holds almost as much and needs less.` : '';
-      const least = Math.min(...Object.values(h).map((x) => x.kg)), all = kg(least) === kg(top), any = all ? ` It holds ${least >= PLENTY ? 'over' : 'about'} ${kg(least).replace('+', '')} kg every way.` : s.part === 'own' && least >= STURDY ? ' For light things, any way up is fine.' : '';
+      const least = Math.min(...Object.values(h).map((x) => x.kg)), all = kg(least) === kg(top), any = all ? ` It holds ${least >= PLENTY ? 'over' : 'about'} ${about(Math.min(least, PLENTY - 0.1))} every way.` : s.part === 'own' && least >= STURDY ? ' For light things, any way up is fine.' : '';
       say(all ? 'Any way up is fine.' : `Print it ${low(names[b])}.`, (g > 0.05 ? `It needs ${grams(g)} of support plastic.` : 'It needs no support plastic.') + (any || more),
-        `<p>Pick one to watch it ${least >= PLENTY ? 'hold' : 'snap'}.</p><ul class="bars">${rows.map((w) => `<li class="${w === b ? 'best' : ''}"><button type="button" data-way="${w}" aria-pressed="false"><img src="${pictures[w]}" width="62" height="48" alt=""><span><div><span>${names[w]}${w === s.way ? ' (yours)' : ''}</span><span>${kg(h[w].kg)} kg</span></div><i style="width:${100 * Math.min(1, h[w].kg / Math.min(top, PLENTY))}%"></i></span></button></li>`).join('')}</ul>
-        <details><summary>How this was worked out</summary><p>Your device cut the part into ${known.about.cubes.toLocaleString('en-US')} small cubes and worked out the stress in each one. The part breaks when that passes 51 MPa within a layer, or 17 MPa between layers. Both numbers come from the <a href="https://www.matterhackers.com/r/xFvGl8">Prusament PLA datasheet</a>. ${loading()[2].trim()}${loading()[2] ? ' ' : ''}The bending on screen is exaggerated.</p><p>This assumes solid PLA and a slow, steady load. A real print can snap sooner, so don't trust it with anything that could hurt someone.${own?.table && s.part === 'own' ? `${s.pull === 'lean' ? ' Only part of a leaning weight pushes on the slope. The rest sits on the base.' : ''} It also treats the bottom as stuck down, so it won’t tell you if the part would tip over.` : ''}</p></details>`, 'Pick another part');
-      const buttons = [...$('body').querySelectorAll('[data-way]')], show = (e, v) => { e.querySelector('div span + span').textContent = `${kg(v)} kg`; e.querySelector('i').style.width = `${100 * Math.min(1, v / Math.min(top, PLENTY))}%`; };
+        `<p>${least >= PLENTY ? 'Pick one to watch it hold.' : 'The weight that breaks it. Pick one to watch.'}</p><ul class="bars">${rows.map((w) => `<li class="${w === b ? 'best' : ''}"><button type="button" data-way="${w}" aria-pressed="false"><img src="${pictures[w]}" width="62" height="48" alt=""><span><div><span>${names[w]}${w === s.way ? ' (yours)' : ''}</span>${about(h[w].kg)}</div><i style="width:${100 * Math.min(1, h[w].kg / Math.min(top, PLENTY))}%"></i></span></button></li>`).join('')}</ul>
+        <p class="small">For everyday use, stay under ${about(Math.min(top, PLENTY) / MARGIN)}. Less if it’s hollow inside.</p>
+        <details><summary>How this was worked out</summary><p>Your device cut the part into ${known.about.cubes.toLocaleString('en-US')} small cubes and worked out the stress in each one. The part breaks when that passes 51 MPa within a layer, or 17 MPa between layers. Both numbers come from the <a href="https://www.matterhackers.com/r/xFvGl8">Prusament PLA datasheet</a>. ${loading()[2].trim()}${loading()[2] ? ' ' : ''}The bending on screen is exaggerated.</p><p>The everyday weight is a fifth of the breaking weight. That is a <a href="https://qidi3d.com/blogs/print-lab/3d-printed-shelf-brackets-load-capacity-design">common rule for shelves</a>, not something we tested.</p><p>This assumes solid PLA and a slow, steady load. PLA also sags over months, and sooner when it’s warm. A real print can snap sooner, so don't trust it with anything that could hurt someone.${own?.table && s.part === 'own' ? `${s.pull === 'lean' ? ' Only part of a leaning weight pushes on the slope. The rest sits on the base.' : ''} It also treats the bottom as stuck down, so it won’t tell you if the part would tip over.` : ''}</p></details>`, 'Pick another part');
+      const buttons = [...$('body').querySelectorAll('[data-way]')], show = (e, v) => { put(e.querySelector('[data-kg]'), v); e.querySelector('i').style.width = `${100 * Math.min(1, v / Math.min(top, PLENTY))}%`; };
       buttons.forEach((e) => { e.onclick = () => {
         run++; for (const o of buttons) { show(o, h[o.dataset.way].kg); o.setAttribute('aria-pressed', o === e); }
         view.onWall(s.pull, e.dataset.way); load(e.dataset.way, (v) => show(e, v), () => {});
@@ -138,10 +144,15 @@
   const NEXT = { pull: 'way', way: 'snap', snap: 'best', best: 'home' }, BACK = { where: 'home', held: 'where', spot: 'held', pull: 'spot', way: 'pull', snap: 'way', best: 'way' };
   function span(t) { let lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9]; for (let i = 0; i < t.length; i++) { lo[i % 3] = Math.min(lo[i % 3], t[i]); hi[i % 3] = Math.max(hi[i % 3], t[i]); } return Math.hypot(...hi.map((v, a) => v - lo[a])); }
   function go(step, quiet) {
-    run++; waiting = null; s.step = step; app.dataset.step = step; $('weight').hidden = true; $('body').onchange = null; $('home').hidden = step !== 'home'; $('card').hidden = $('leave').hidden = step === 'home'; $('trouble').textContent = '';
+    run++; waiting = null; reading = 0; s.step = step; $('unit').hidden = !['snap', 'best'].includes(step); app.dataset.step = step; $('weight').hidden = true; $('body').onchange = null; $('home').hidden = step !== 'home'; $('card').hidden = $('leave').hidden = step === 'home'; $('trouble').textContent = '';
     $('next').onclick = () => go(NEXT[s.step]); STEPS[step](); $('card').scrollTop = 0; fit(); if (!quiet) (step === 'home' ? document.querySelector('h1') : $('title')).focus({ preventScroll: true });
   }
   $('back').addEventListener('click', () => go(s.step === 'pull' && s.part !== 'own' ? 'home' : BACK[s.step]));
+  const units = () => { $('unit').textContent = `Show ${unit === 'lb' ? 'kg' : 'lb'}`; view?.unit(unit, reading ? amount(reading) : '0'); };
+  $('unit').addEventListener('click', () => {
+    unit = unit === 'lb' ? 'kg' : 'lb'; try { localStorage.setItem('unit', unit); } catch { /* it just won't be remembered */ }
+    document.querySelectorAll('[data-kg]').forEach((e) => { e.textContent = +e.dataset.kg ? weight(+e.dataset.kg) : `0\u00a0${unit}`; }); units();
+  });
   $('leave').addEventListener('click', () => go('home'));
   function choose(id) { s.part = id; s.pull = PARTS[id].pull; s.way = 'back'; study(PARTS[id].tris, PARTS[id]); go('pull'); }
 
@@ -157,7 +168,7 @@
 
   function start(saved) {
     try { view = makeScene($('view')); } catch (e) { console.error(e); $('home').hidden = true; $('problem').hidden = false; return; }
-    view.whenTurned(() => { if (s.step === 'home') hang(true); });
+    units(); view.whenTurned(() => { if (s.step === 'home') hang(true); });
     for (const [id, p] of Object.entries(PARTS)) { p.key = id; p.tris = p.make(); }
     $('hung').innerHTML = Object.entries(PARTS).map(([id, p]) => `<button type="button" data-part="${id}"><span>${p.name}</span></button>`).join('');
     document.querySelectorAll('[data-part]').forEach((b) => b.addEventListener('click', () => choose(b.dataset.part)));

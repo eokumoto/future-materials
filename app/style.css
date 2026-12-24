@@ -52,9 +52,10 @@ button, summary, label { cursor: pointer; font: inherit; color: inherit; }
 #weight { order: -1; font: 800 clamp(64px, 9vw, 112px)/.85 "Big Shoulders Display", "Arial Narrow", Impact, sans-serif; font-variant-numeric: tabular-nums; }
 #weight.snapped { color: var(--red); }
 
-#leave { position: absolute; right: clamp(12px, 2.5vw, 32px); top: clamp(12px, 2.5vw, 28px); min-height: 48px; padding: 8px 20px; background: var(--tag); border: 0; border-radius: 4px; font-weight: 600; box-shadow: 0 2px 5px rgb(60 34 0 / .35); }
-#leave:hover { background: var(--ink); color: var(--tag); }
-#leave:active { transform: translateY(2px); }
+#leave, #unit { position: absolute; right: clamp(12px, 2.5vw, 32px); top: clamp(12px, 2.5vw, 28px); min-height: 48px; padding: 8px 20px; background: var(--tag); border: 0; border-radius: 4px; font-weight: 600; box-shadow: 0 2px 5px rgb(60 34 0 / .35); }
+#unit { right: calc(clamp(12px, 2.5vw, 32px) + 94px); }
+#leave:hover, #unit:hover { background: var(--ink); color: var(--tag); }
+#leave:active, #unit:active { transform: translateY(2px); }
 
 fieldset { border: 0; margin: 0; padding: 0; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 8px; }
 fieldset label { position: relative; display: grid; place-items: center; text-align: center; min-height: 52px; padding: 6px; border: 2px solid var(--line); border-radius: 4px; line-height: 1.15; font-weight: 500; }
@@ -80,6 +81,7 @@ fieldset:not(.pictures):has(label:nth-of-type(4)) { grid-auto-flow: row; grid-te
 .bars i { display: block; height: 13px; margin-top: 5px; background: #a79f90; }
 .bars .best { font-weight: 600; }
 .bars .best i { background: var(--blue); }
+.small { margin-top: 12px; font-weight: 600; }
 details { margin-top: 10px; font-size: 16px; color: var(--soft); }
 summary { min-height: 44px; display: flex; align-items: center; text-decoration: underline; text-underline-offset: 4px; }
 summary:hover { color: var(--ink); }
