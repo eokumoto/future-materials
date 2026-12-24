@@ -152,6 +152,11 @@ function makeScene(canvas) {
     for (let i = 0; i < 6; i++) { const len = [92, 84, 76, 68, 60, 52][i], g = item(gear.tools, i / 6); g.position.set(0, -1.6, 8 + i * 4.7); add(g, wrench(len), steel); add(g, block(8.6, len * 0.42, 4.6, 1.5), grip, 0, -len * 0.55, 2); g.rotation.z = [0.05, -0.07, 0.03, -0.04, 0.08, -0.02][i]; }
     for (const k in gear) for (const g of gear[k].children) g.userData.home = { p: g.position.clone(), r: g.rotation.clone() };
   }
+  function fitGear() { // a deeper or shallower bracket gets a shelf to match, and a short peg has room for fewer wrenches
+    const { deep, thick } = spec;
+    if (spec.load === 'shelf') { const k = Math.min(1, deep / 75), [plank, ...plates] = gear.shelf.children; plank.scale.z = (deep + 18) / 94; plates.forEach((g, i) => { g.scale.setScalar(k); g.userData.home.p.set([0, 1.5, -1, 1, -1.5, 0.5][i] * k, 8 + i * 11 * k, 0.58 * deep + [0, -1, 1, 0.5, -1, 0][i] * k); }); }
+    if (spec.load === 'tools') gear.tools.children.forEach((g, i) => { const z = 8 + i * Math.max(4.7, (deep - 21.5) / 5); g.userData.arrive = z > deep - 13 ? 9 : i / 6; g.userData.home.p.set(0, thick / 2 - 6.6, z); });
+  }
   let preview = 0; // how full to show it before the test starts
   const using = () => gear[spec?.load];
   function placeGear(dt) {
@@ -225,7 +230,7 @@ function makeScene(canvas) {
       spin = Math.max(-end(W - mid) - from, Math.min(Math.max(0, end(mid) - from), spin)); return from + spin;
     };
     if (mode === 'wall') { // the part and the scale pulling on it
-      const b = size.clone(); if (scale.visible) b.expandByPoint(V(spec.grip.middle).addScaledVector(V(towards()), 98 + spec.grip.r)); if (spec.load === 'shelf') b.expandByPoint(V([76, 78, 96])).expandByPoint(V([-76, 0, 0])); if (spec.load === 'tools') b.expandByPoint(V([0, -100, 40])); if (spec.weight && using()) { const { at, r: w, normal } = spec.weight; if (pull === 'lean') b.expandByPoint(V(at).addScaledVector(V(normal), 1.2 * w)); else for (const t of [-1, 1]) b.expandByPoint(V(at).add(upright(t * w, t > 0 ? 2.4 * w : 0, t * w))); } b.getCenter(wantLook).applyQuaternion(lab.quaternion); r = b.getSize(s).length() / 2 + 6; az = around(table ? 0.5 : 0.74); el = (spec.load === 'shelf' ? 0.06 : 0.26) + tilt; }
+      const b = size.clone(); if (scale.visible) b.expandByPoint(V(spec.grip.middle).addScaledVector(V(towards()), 98 + spec.grip.r)); if (spec.load === 'shelf') b.expandByPoint(V([76, 78, spec.deep + 20])).expandByPoint(V([-76, 0, 0])); if (spec.load === 'tools') b.expandByPoint(V([0, -100, 40])); if (spec.weight && using()) { const { at, r: w, normal } = spec.weight; if (pull === 'lean') b.expandByPoint(V(at).addScaledVector(V(normal), 1.2 * w)); else for (const t of [-1, 1]) b.expandByPoint(V(at).add(upright(t * w, t > 0 ? 2.4 * w : 0, t * w))); } b.getCenter(wantLook).applyQuaternion(lab.quaternion); r = b.getSize(s).length() / 2 + 6; az = around(table ? 0.5 : 0.74); el = (spec.load === 'shelf' ? 0.06 : 0.26) + tilt; }
     else if (mode === 'hand') { wantLook.set(0, 0, 0); r = s.length() / 2 + 8; az = 0.0; el = 0.0; }
     else { wantLook.set(0, tall * 0.46 + 4, 0); r = Math.max(66, tall * 0.62 + 18, wide * 0.6 + 14); az = around(0.5); el = 0.34 + tilt; }
     put(r / (fov * Math.min(room.w, room.h * 1.02) / H), az, el);
@@ -327,10 +332,10 @@ function makeScene(canvas) {
       return out;
     },
     home() { show('home'); onTap = null; jump(); },
-    // A part on the wall, or on the table. `next` is { at, mid, out, screws, load, weight, table, ready }.
+    // A part on the wall, or on the table. `next` is { at, mid, out, screws, load, weight, table, ready, deep, thick }.
     load(key, tris, next) {
       spec = next; spec.tris = tris; if (key !== id) { id = key; shape?.dispose(); shape = MESH.geometry(tris); bare.forEach((m) => { m.geometry = shape; }); size.copy(shape.boundingBox); }
-      screws.clear(); putScrews(screws, next.screws); mend(); dirty = true;
+      screws.clear(); putScrews(screws, next.screws); mend(); fitGear(); dirty = true;
     },
     hand(fn, below) { mend(); show('hand'); holder.quaternion.setFromEuler(new T.Euler(0.5, -0.6, 0)); if (below) holder.quaternion.setFromEuler(new T.Euler(-0.75, -0.5, 0)).multiply(TIPPED); /* most files have z pointing up, so this shows the underside */ jump(); u.uLayers.value = 0; onTap = fn; },
     aimAt(fn) { mend(); show('wall'); scale.visible = false; u.uLayers.value = 0; onTap = fn; },

@@ -92,8 +92,9 @@ function cubeStiffness(h) {
 }
 
 // The part is held wherever it touches z = 0 and pulled over a patch of surface around `at`.
-function setUp(tris, { at, reach, cubes = 9000, h }) {
-  h = h || Math.max(0.3, Math.cbrt(volumeOf(tris) / cubes));
+// `cube` is the size of cube to use. A built-in part keeps the same one at every size, so that two sizes compare fairly, unless that makes too many.
+function setUp(tris, { at, reach, cubes = 9000, h, cube, top = 12000 }) {
+  h = h || (cube ? Math.max(cube, Math.cbrt(volumeOf(tris) / top)) : Math.max(0.3, Math.cbrt(volumeOf(tris) / cubes)));
   const grid = fillGrid(tris, h), { fill, n, lo } = grid;
   const cell = (i, j, k) => i < 0 || j < 0 || k < 0 || i >= n[0] || j >= n[1] || k >= n[2] ? -1 : i + n[0] * (j + n[1] * k);
   const nodeId = new Int32Array((n[0] + 1) * (n[1] + 1) * (n[2] + 1)).fill(-1);
@@ -146,6 +147,9 @@ function press(m, { at, r, normal }) {
   return { ...(pulled.length ? { ...m, pulled } : grab(m, at, r)), spread: true, pressed: axis };
 }
 
+// The load that goes with one way of pulling or pressing.
+const aim = (m, { reach, rests, weight, lean, grabs = {} }, pull) => (pull === 'top' ? press(m, weight) : pull === 'lean' ? press(m, lean) : rests && pull === 'down' ? rest(m, rests) : grabs[pull] ? grab(m, grabs[pull].at, reach) : m);
+
 function solve(m, dir) { // corner movements for a 1 kg pull
   const N = 3 * m.count, { K } = cubeStiffness(m.h), E = m.cells.length, c = m.corners, { fill, n } = m.grid;
   const full = Float64Array.from(m.cells, ([i, j, k]) => Math.min(1, fill[i + n[0] * (j + n[1] * k)])), diag = new Float64Array(N);
@@ -184,10 +188,11 @@ function stresses(m, u) {
   return out; // xx yy zz xy yz zx
 }
 
-function average(m, s) {
-  const { n, fill } = m.grid, id = new Int32Array(n[0] * n[1] * n[2]).fill(-1), out = new Float32Array(s.length), w = Math.floor(BLUR / m.h), near = [];
+function average(m, s, scale = 1) {
+  const blur = BLUR / scale;
+  const { n, fill } = m.grid, id = new Int32Array(n[0] * n[1] * n[2]).fill(-1), out = new Float32Array(s.length), w = Math.floor(blur / m.h), near = [];
   m.cells.forEach(([i, j, k], e) => { id[i + n[0] * (j + n[1] * k)] = e; });
-  for (let c = -w; c <= w; c++) for (let b = -w; b <= w; b++) for (let a = -w; a <= w; a++) if (Math.hypot(a, b, c) * m.h <= BLUR) near.push([a, b, c]);
+  for (let c = -w; c <= w; c++) for (let b = -w; b <= w; b++) for (let a = -w; a <= w; a++) if (Math.hypot(a, b, c) * m.h <= blur) near.push([a, b, c]);
   m.cells.forEach(([i, j, k], e) => {
     let sum = 0;
     for (const [a, b, c] of near) {
@@ -233,8 +238,9 @@ function layOut(m, axis) { // on the printer: the better of the two ways round, 
   };
 }
 
-function judge(m, raw) { // what each way up holds, where it breaks, and how close every cube is to breaking
-  const { n, lo, fill } = m.grid, E = m.cells.length, nearPull = new Uint8Array(E), isPulled = new Uint8Array(m.count), out = {}, s = average(m, raw);
+// `scale` answers for the same part printed that many times bigger: the stress drops with its square, and only the averaging has to be redone.
+function judge(m, raw, scale = 1) { // what each way up holds, where it breaks, and how close every cube is to breaking
+  const { n, lo, fill } = m.grid, E = m.cells.length, nearPull = new Uint8Array(E), isPulled = new Uint8Array(m.count), out = {}, s = average(m, raw, scale);
   for (const i of m.pulled) isPulled[i] = 1;
   for (let e = 0; e < 8 * E; e++) if (isPulled[m.corners[e]]) nearPull[(e / 8) | 0] = 1; // the hand pressing on the surface, not the part failing
   const index = ([i, j, k]) => i + n[0] * (j + n[1] * k);
@@ -249,7 +255,7 @@ function judge(m, raw) { // what each way up holds, where it breaks, and how clo
     }
     // Where to draw the break: along the layer, or across the direction the plastic is stretched most.
     const q = 6 * worst.e, along = worst.split ? axis : worst.crushed ? m.pressed : [0, 1, 2].reduce((x, y) => (s[q + y] > s[q + x] ? y : x)), at = m.cells[worst.e];
-    out[way] = { kg: 1 / worst.v, split: worst.split, crushed: worst.crushed, axis: along, ...breakAway(m, along, at), near: near.map((v) => v / worst.v) };
+    out[way] = { kg: scale ** 2 / worst.v, split: worst.split, crushed: worst.crushed, axis: along, ...breakAway(m, along, at), near: near.map((v) => v / worst.v) };
   }
   return out;
 
@@ -298,20 +304,21 @@ function describe(m, tris) {
   return { grams: volumeOf(tris) * PLA.density, ways, thin: whole ? thin / whole : 1, leaky: m.grid.leaky, cubes: m.cells.length, joined: m.pulled.length > 0, grid: { n, lo: m.grid.lo, h: m.h } };
 }
 
-if (typeof module !== 'undefined') module.exports = { PLA, PULLS, WAYS, GRAVITY, volumeOf, boundsOf, setUp, grab, rest, press, solve, stresses, judge, describe, picture };
+if (typeof module !== 'undefined') module.exports = { PLA, PULLS, WAYS, GRAVITY, volumeOf, boundsOf, setUp, grab, rest, press, aim, solve, stresses, judge, describe, picture };
 else {
   self.onmessage = ({ data }) => {
-    const { job, tris, at, reach, rests, weight, lean, grabs = {}, order } = data;
+    const { job, tris, weight, lean, order, scales = [] } = data; // scales: [name, times bigger] for each other size of your own part
     try {
-      const m = setUp(tris, { at, reach }), about = describe(m, tris);
+      const m = setUp(tris, data), about = describe(m, tris);
       self.postMessage({ job, about });
       if (!about.joined) return;
       for (const pull of order) {
-        const load = pull === 'top' ? press(m, weight) : pull === 'lean' ? press(m, lean) : rests && pull === 'down' ? rest(m, rests) : grabs[pull] ? grab(m, grabs[pull].at, reach) : m, { u } = solve(load, pull === 'top' ? weight.normal.map((v) => -v) : pull === 'lean' ? lean.normal.map((v) => -v * lean.normal[2]) /* only this much of a leaning weight pushes on the slope */ : PULLS[pull] || PULLS.down), holds = judge(load, stresses(m, u)), fields = {}; let most = 0;
+        const load = aim(m, data, pull), { u } = solve(load, pull === 'top' ? weight.normal.map((v) => -v) : pull === 'lean' ? lean.normal.map((v) => -v * lean.normal[2]) /* only this much of a leaning weight pushes on the slope */ : PULLS[pull] || PULLS.down), raw = stresses(m, u), holds = judge(load, raw), fields = {}, sizes = {}; let most = 0;
+        for (const [name, k] of scales) { const h = judge(load, raw, k); sizes[name] = Object.fromEntries(Object.keys(h).map((w) => [w, h[w].kg])); }
         for (let i = 0; i < u.length; i += 3) most = Math.max(most, Math.hypot(u[i], u[i + 1], u[i + 2]));
         const give = [0, 1, 2].map((a) => load.pulled.reduce((t, i) => t + u[3 * i + a], 0) / load.pulled.length / most); // how far the loaded spot moves, next to the spot that moves most
         for (const way in holds) { fields[way] = picture(m, u, holds[way].near); delete holds[way].near; }
-        self.postMessage({ job, pull, holds, fields, most, give }, Object.values(fields).map((f) => f.buffer));
+        self.postMessage({ job, pull, sizes, holds, fields, most, give }, Object.values(fields).map((f) => f.buffer));
       }
     } catch (e) { self.postMessage({ job, failed: String(e.message || e) }); }
   };

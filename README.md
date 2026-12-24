@@ -36,6 +36,7 @@ They need [Playwright](https://playwright.dev) and the page served as above:
     node tests/own-file.js
     node tests/turning.js
     node tests/watch-each.js bracket 900x620
+    node tests/size.js bracket 390x760
 
 ## What it can't tell you
 
@@ -48,11 +49,15 @@ They need [Playwright](https://playwright.dev) and the page served as above:
 - The everyday weight is a fifth of the breaking weight, a [common rule for shelves](https://qidi3d.com/blogs/print-lab/3d-printed-shelf-brackets-load-capacity-design), not a tested limit.
 - For scale, CNC Kitchen broke a different PLA hook, with 3 walls and 30% infill, at [72 kg lying down and 44 kg standing up](https://www.cnckitchen.com/blog/the-difference-of-pla-and-pla-tested-feat-polymaker).
 - It leaves out heat, slow sagging over months, knocks and screws pulling out of the wall.
-- The exact kilograms change with the size of the cubes, most of all at sharp inside corners. On the wall bracket the weakest position moved between 72 and 102 kg from 5,000 to 14,000 cubes, while the best position stayed the best. Trust the order more than the number, and stay well under it.
+- The exact weights change a lot with the size of the cubes, most of all at sharp inside corners. On the shelf bracket the best way up came out between 69 and 128 kg, and the weakest between 26 and 45 kg, depending on the cubes. The best way up stayed the best every time. Trust the order and the direction of change more than the number, and stay well under it.
+
+## Changing the size
+
+The built-in parts can be made longer, wider or thicker, and your own part can be scaled from 50% to 200%. The built-in weights for every size were worked out beforehand with the same solver (`sh solver/sizes.sh` writes `app/sizes.js`), so they follow the slider at once. Your own part is solved once, and every other scale follows from it, because the stress for the same load drops with the square of the size.
 
 ## Files
 
-- `app/`: the page. `engine.js` solver, `parts.js` built-in parts, `stl.js` file reader, `mesh.js` and `scene.js` 3D view, `app.js` steps
+- `app/`: the page. `engine.js` solver, `parts.js` built-in parts, `sizes.js` what they hold at every size, `stl.js` file reader, `mesh.js` and `scene.js` 3D view, `app.js` steps
 - `solver/`: checks for the solver
 - `tests/`: browser checks
 

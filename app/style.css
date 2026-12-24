@@ -81,6 +81,10 @@ fieldset:not(.pictures):has(label:nth-of-type(4)) { grid-auto-flow: row; grid-te
 .bars i { display: block; height: 13px; margin-top: 5px; background: #a79f90; }
 .bars .best { font-weight: 600; }
 .bars .best i { background: var(--blue); }
+.slide { display: grid; gap: 2px; padding: 4px 0; font-weight: 500; }
+.slide span { display: flex; justify-content: space-between; }
+.slide b { font-weight: 600; }
+.slide input { width: 100%; height: 44px; margin: 0; accent-color: var(--blue); cursor: grab; }
 .small { margin-top: 12px; font-weight: 600; }
 details { margin-top: 10px; font-size: 16px; color: var(--soft); }
 summary { min-height: 44px; display: flex; align-items: center; text-decoration: underline; text-underline-offset: 4px; }

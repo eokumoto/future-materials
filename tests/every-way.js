@@ -16,7 +16,7 @@ const { chromium } = require(process.env.PLAYWRIGHT || 'playwright'), PAGE = pro
         await p.click(`[data-part=${part}]`); await p.waitForSelector('#change'); if (S && way === 'back') await p.screenshot({ path: `${S}/e-${part}-use.png` }); await p.click('#next'); await p.waitForSelector('.pictures'); await p.check(`[value=${way}]`, { force: true });
         await p.click('#next'); await p.waitForSelector('#weight.snapped', { timeout: 60000 }); await p.waitForTimeout(150); if (S) await p.screenshot({ path: `${S}/e-${part}-${way}.png` });
         const broke = await p.textContent('#words'); await p.click('#next'); await p.waitForTimeout(60); if (S && way === 'back') await p.screenshot({ path: `${S}/e-${part}-best.png` });
-        console.log(part, way, '|', broke, '|', await p.textContent('#words')); await p.click('#next');
+        console.log(part, way, '|', broke, '|', await p.textContent('#words')); await p.click('#leave');
       }
       await p.close(); continue;
     }
