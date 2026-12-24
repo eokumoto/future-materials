@@ -146,12 +146,13 @@ function makeScene(canvas) {
     for (let i = 0; i < 6; i++) { const len = [92, 84, 76, 68, 60, 52][i], g = item(gear.tools, i / 6); g.position.set(0, -1.6, 8 + i * 4.7); add(g, wrench(len), steel); add(g, block(8.6, len * 0.42, 4.6, 1.5), grip, 0, -len * 0.55, 2); g.rotation.z = [0.05, -0.07, 0.03, -0.04, 0.08, -0.02][i]; }
     for (const k in gear) for (const g of gear[k].children) g.userData.home = { p: g.position.clone(), r: g.rotation.clone() };
   }
+  let preview = 0; // how full to show it before the test starts
   const using = () => gear[spec?.load];
   function placeGear(dt) {
     const g = using(); if (!g) return; const lean = load * bendMost / Math.max(20, size.max.z);
     for (const c of g.children) {
       const d = c.userData; if (d.v) { d.v.y -= 620 * dt; c.position.addScaledVector(d.v, dt); c.rotation.x += d.w.x * dt; c.rotation.z += d.w.z * dt; if (c.position.y > -500) dirty = true; else c.visible = false; continue; }
-      c.visible = load >= d.arrive; if (!c.visible) { d.t = 0; continue; } d.t = calm.matches ? 1 : Math.min(1, d.t + dt / 0.22); if (d.t < 1) dirty = true;
+      c.visible = Math.max(load, preview) >= d.arrive; if (!c.visible) { d.t = 0; continue; } d.t = calm.matches ? 1 : Math.min(1, d.t + dt / 0.22); if (d.t < 1) dirty = true;
       const away = (1 - d.t) ** 2; c.position.copy(d.home.p); c.rotation.copy(d.home.r);
       if (spec.load === 'shelf') { c.position.y += away * 60; c.position.applyAxisAngle(new T.Vector3(1, 0, 0), lean); c.rotation.x += lean; } else { c.position.z += away * 70; c.position.y -= lean * c.position.z; }
     }
@@ -210,7 +211,7 @@ function makeScene(canvas) {
     if (!dirty) return; dirty = false;
     const w = canvas.clientWidth || 1, h = canvas.clientHeight || 1, dpr = Math.min(devicePixelRatio, 2);
     if (canvas.width !== Math.floor(w * dpr) || canvas.height !== Math.floor(h * dpr)) { gl.setPixelRatio(dpr); gl.setSize(w, h, false); cam.aspect = w / h; }
-    frame(); const ease = still ? 1 : 1 - Math.exp(-dt * 7); look.lerp(wantLook, ease); eye.lerp(wantEye, ease);
+    frame(); if (still === 'near') { look.copy(wantLook); eye.copy(wantEye).sub(wantLook).multiplyScalar(1.12).add(wantLook); still = false; } const ease = still ? 1 : 1 - Math.exp(-dt * 7); look.lerp(wantLook, ease); eye.lerp(wantEye, ease);
     if (eye.distanceTo(wantEye) > 0.3 || look.distanceTo(wantLook) > 0.1) dirty = true; still = false;
     if (print < 1) { print = Math.min(1, print + dt / 1.9); dirty = true; }
     const up = print * tall;
@@ -252,7 +253,7 @@ function makeScene(canvas) {
     board.position.z = m === 'bench' ? -230 : m === 'hand' ? -260 : 0; if (m !== 'bench') { holder.position.set(0, 0, 0); holder.quaternion.identity(); }
     return fresh;
   };
-  const jump = () => { still = true; };
+  const jump = () => { still = true; }, arrive = () => { still = calm.matches ? true : 'near'; }; // cut to a new view, then settle in from a little further back
   function poseTurn(way, flip) {
     const q = new T.Quaternion(), s = flip ? -1 : 1;
     if (way === 'back') q.setFromAxisAngle(new T.Vector3(1, 0, 0), -s * Math.PI / 2);
@@ -277,9 +278,10 @@ function makeScene(canvas) {
     if (!onTap) return; const r = canvas.getBoundingClientRect(); cam.updateMatrixWorld(); ray.setFromCamera(new T.Vector2((x - r.left) / r.width * 2 - 1, 1 - (y - r.top) / r.height * 2), cam);
     const hit = ray.intersectObject(whole)[0]; onTap(hit ? { point: holder.worldToLocal(hit.point.clone()).toArray(), normal: hit.face.normal.toArray() } : null);
   }
-  canvas.addEventListener('pointerdown', (e) => { from = { x: e.clientX, y: e.clientY, far: 0 }; canvas.setPointerCapture(e.pointerId); });
-  canvas.addEventListener('pointermove', (e) => { if (!from) return; const dx = e.clientX - from.x, dy = e.clientY - from.y; from.far += Math.abs(dx) + Math.abs(dy); from.x = e.clientX; from.y = e.clientY; if (from.far > 6) drag(dx / 140, dy / 140); });
-  canvas.addEventListener('pointerup', (e) => { if (from && from.far <= 6) tap(e.clientX, e.clientY); from = null; }); canvas.addEventListener('pointercancel', () => { from = null; });
+  const letGo = () => { from = null; canvas.style.cursor = ''; };
+  canvas.addEventListener('pointerdown', (e) => { if (e.button || !e.isPrimary || e.ctrlKey) return; canvas.style.cursor = 'grabbing'; from = { x: e.clientX, y: e.clientY, far: 0 }; canvas.setPointerCapture(e.pointerId); });
+  canvas.addEventListener('pointermove', (e) => { if (!from) return; if (!(e.buttons & 1)) return letGo(); /* the release got lost, on a context menu for example */ const dx = e.clientX - from.x, dy = e.clientY - from.y; from.far += Math.abs(dx) + Math.abs(dy); from.x = e.clientX; from.y = e.clientY; if (from.far > 6) drag(dx / 140, dy / 140); });
+  canvas.addEventListener('pointerup', (e) => { if (from && from.far <= 6) tap(e.clientX, e.clientY); letGo(); }); for (const k of ['pointercancel', 'lostpointercapture', 'contextmenu']) canvas.addEventListener(k, letGo);
   canvas.addEventListener('keydown', (e) => {
     const d = { ArrowLeft: [-0.2, 0], ArrowRight: [0.2, 0], ArrowUp: [0, -0.2], ArrowDown: [0, 0.2] }[e.key]; if (d) { e.preventDefault(); drag(...d); }
     if (e.key === 'Enter' && onTap) { const r = canvas.getBoundingClientRect(); tap(r.left + room.x + room.w / 2, r.top + room.y + room.h / 2); }
@@ -302,8 +304,8 @@ function makeScene(canvas) {
     },
     hand(fn) { mend(); if (show('hand')) { holder.quaternion.setFromEuler(new T.Euler(0.5, -0.6, 0)); jump(); } u.uLayers.value = 0; onTap = fn; },
     aimAt(fn) { mend(); show('wall'); scale.visible = false; u.uLayers.value = 0; onTap = fn; },
-    onWall(dir, way) { mend(); pull = dir; show('wall'); onTap = null; writeScreen('0'); u.uLayers.value = way ? 1 : 0; if (way) u.uAxis.value.set(...AXES[way]); },
-    onBench(way, plan) { mend(); if (show('bench')) jump(); onTap = null; layDown(way, plan); print = calm.matches ? 1 : 0; dirty = true; },
+    onWall(dir, way) { mend(); pull = dir; preview = way ? 0 : 0.4; if (show('wall')) arrive(); onTap = null; writeScreen('0'); u.uLayers.value = way ? 1 : 0; if (way) u.uAxis.value.set(...AXES[way]); },
+    onBench(way, plan) { mend(); if (show('bench')) arrive(); onTap = null; layDown(way, plan); print = calm.matches ? 1 : 0; dirty = true; },
     field(grid, data, most) {
       const t = new T.Data3DTexture(data, ...grid.n); t.format = T.RGBAFormat; t.type = T.FloatType; t.minFilter = t.magFilter = canFilter ? T.LinearFilter : T.NearestFilter; t.needsUpdate = true;
       if (u.uField.value !== blank) u.uField.value.dispose(); u.uField.value = t; u.uLo.value.set(...grid.lo); u.uSpan.value.set(...grid.n.map((v) => v * grid.h)); bendMost = size.getSize(new T.Vector3()).length() * 0.075; spec.bend = most ? bendMost / most : 0;
@@ -322,7 +324,7 @@ function makeScene(canvas) {
         layDown(way, plans[way]); const s = Math.max(tall * 0.56 + 9, wide * 0.5 + 9) / Math.tan(cam.fov * Math.PI / 360); look.set(0, tall * 0.45, 0); wantLook.copy(look); eye.set(Math.sin(0.5) * Math.cos(0.42), Math.sin(0.42), Math.cos(0.5) * Math.cos(0.42)).multiplyScalar(s).add(look);
         render(360, 280); out[way] = canvas.toDataURL('image/jpeg', 0.86);
       }
-      gantry.visible = true; ({ room, spin, tilt, print } = keep); eye.copy(keep.eye); look.copy(keep.look); canvas.width = 1; show(keep.mode); dirty = true; draw(last); return out;
+      gantry.visible = true; ({ room, spin, tilt, print } = keep); eye.copy(keep.eye); look.copy(keep.look); canvas.width = 1; show(keep.mode); dirty = true; return out; // nothing is drawn here: the next frame is the new view
     },
   };
 }

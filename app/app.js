@@ -7,7 +7,7 @@
   const s = { step: 'home', part: null, pull: 'down', way: 'back' };
   let view, run = 0, raw = null, own = null, known = {}, pictures = {}, waiting = null;
 
-  const loading = () => LOADS[spec().load || 'scale'];
+  const kind = () => (s.pull === spec().pull ? spec().load : 'scale'), loading = () => LOADS[kind()]; // pulled any other way than usual, it's a scale that pulls
   const kg = (v) => (v >= 200 ? String(Math.round(v / 10) * 10) : v < 2.95 ? v.toFixed(1) : String(Math.round(v)));
   const low = (t) => t[0].toLowerCase() + t.slice(1), spec = () => (s.part === 'own' ? own : PARTS[s.part]), ways = () => (s.part === 'own' ? OWN.ways : spec().ways);
   const grams = (g) => (g < 1.5 ? 'about a gram' : `about ${Math.round(g)} g`);
@@ -19,7 +19,6 @@
   }
 
   // The worker starts as soon as a part is picked, so the answer is usually ready before it's asked for.
-  // Built-in parts get used one way. Someone's own part could be pulled any way, so all three are worked out.
   let worker = null, job = 0;
   function study(tris, about) {
     worker?.terminate(); worker = new Worker('engine.js'); known = { pulls: {} }; pictures = {}; const mine = ++job;
@@ -29,7 +28,7 @@
       waiting?.();
     };
     worker.onerror = (e) => { known.failed = e.message || 'worker'; waiting?.(); };
-    worker.postMessage({ job: mine, tris, at: about.at, reach: about.reach, rests: about.rests, order: s.part === 'own' ? [s.pull, ...Object.keys(PULLS).filter((p) => p !== s.pull)] : [s.pull] });
+    worker.postMessage({ job: mine, tris, at: about.at, reach: about.reach, rests: about.rests, order: [s.pull, ...Object.keys(PULLS).filter((p) => p !== s.pull)] });
   }
   function when(ready, then) { const mine = run, test = () => { if (mine !== run) return; if (known.failed) { waiting = null; return lost(); } if (ready()) { waiting = null; then(); } }; waiting = test; test(); }
   function lost() { say('This part could not be worked out.', 'The file may have gaps or loose pieces. Try repairing it in your slicer first.', '', 'Pick another part'); $('next').onclick = () => go('home'); }
@@ -46,7 +45,7 @@
     else if (W < 820) view.room(0, 0, W, H - c.offsetHeight); else view.room(c.offsetLeft + c.offsetWidth, 0, W - c.offsetLeft - c.offsetWidth, H);
   }
   function hang(moving) { const at = view.spots(moving); document.querySelectorAll('#hung button').forEach((b) => { const p = at[b.dataset.part]; Object.assign(b.style, { left: p.x + 'px', top: p.y + 'px', width: p.w + 'px', height: p.h + 'px' }); }); }
-  const place = (p, ready = true) => view.load(p.key, p.tris, { at: p.at || [0, 0, 0], loop: p.loop || 9, screws: p.screws || [], across: p === PARTS.handle, load: p.load || 'scale', ready });
+  const place = (p, ready = true) => view.load(p.key, p.tris, { at: p.at || [0, 0, 0], loop: p.loop || 9, screws: p.screws || [], across: p === PARTS.handle, load: ready ? kind() : 'scale', ready });
 
   const STEPS = {
     home() { view.home(); },
@@ -71,16 +70,19 @@
       });
     },
     pull() {
-      place(spec()); view.onWall(s.pull); picked((v) => { s.pull = v; view.onWall(v); });
-      say('Which way will it get pulled?', '', choices('Direction of the pull', 'pull', PULLS, s.pull), 'Put it on the printer');
+      const p = spec(), show = () => { place(p); view.onWall(s.pull); }; show();
+      const ask = () => { say('Which way will it get pulled?', '', choices('Direction of the pull', 'pull', { ...PULLS, ...p.pulls }, s.pull), 'Put it on the printer'); picked((v) => { s.pull = v; show(); }); };
+      if (s.part === 'own' || s.pull !== p.pull) return ask(); // built-in parts have an obvious use, so it's already picked
+      say(p.use, p.note || '', '<button type="button" class="plain" id="change">Change</button>', 'Put it on the printer');
+      $('change').onclick = () => { ask(); $('body').querySelector('input:checked').focus({ preventScroll: true }); };
     },
     way() {
-      place(spec()); say('Getting the printer ready…', '', '');
+      say('Getting the printer ready…', '', '');
       when(() => known.about, () => {
         if (!known.about.joined) return lost();
         if (!pictures.back) pictures = view.pictures(Object.fromEntries(Object.keys(ways()).map((w) => [w, plan(w)])));
         const lay = () => view.onBench(s.way, plan(s.way)); picked((v) => { s.way = v; lay(); });
-        const rough = known.about.leaky > 0.02 ? 'This file has gaps in it, so treat the answer as a rough guess.' : known.about.thin > 0.25 ? 'This part has thin walls, so treat the answer as a rough guess.' : spec().use || '';
+        const rough = known.about.leaky > 0.02 ? 'This file has gaps in it, so treat the answer as a rough guess.' : known.about.thin > 0.25 ? 'This part has thin walls, so treat the answer as a rough guess.' : '';
         say('How would you lay it down?', rough, choices('Way up on the printer', 'way', ways(), s.way, pictures), loading()[0]); lay();
       });
     },
@@ -114,8 +116,8 @@
     run++; waiting = null; s.step = step; app.dataset.step = step; $('weight').hidden = true; $('body').onchange = null; $('home').hidden = step !== 'home'; $('card').hidden = step === 'home'; $('trouble').textContent = '';
     $('next').onclick = () => go(NEXT[s.step]); STEPS[step](); $('card').scrollTop = 0; fit(); if (!quiet) (step === 'home' ? document.querySelector('h1') : $('title')).focus({ preventScroll: true });
   }
-  $('back').addEventListener('click', () => go(s.step === 'way' && s.part !== 'own' ? 'home' : BACK[s.step]));
-  function choose(id) { s.part = id; s.pull = PARTS[id].pull; s.way = 'back'; study(PARTS[id].tris, PARTS[id]); go('way'); }
+  $('back').addEventListener('click', () => go(s.step === 'pull' && s.part !== 'own' ? 'home' : BACK[s.step]));
+  function choose(id) { s.part = id; s.pull = PARTS[id].pull; s.way = 'back'; study(PARTS[id].tris, PARTS[id]); go('pull'); }
 
   const TROUBLE = { kind: 'That file is not an STL. Export your part as STL and try again.', empty: 'That file is empty.', size: 'That part is smaller than 5 mm or bigger than 1 meter. Check that it was exported in millimeters.', big: 'That file is too detailed. Export it with fewer triangles and try again.' };
   async function openFile(file) {
@@ -133,8 +135,8 @@
     $('hung').innerHTML = Object.entries(PARTS).map(([id, p]) => `<button type="button" data-part="${id}"><span>${p.name}</span></button>`).join('');
     document.querySelectorAll('[data-part]').forEach((b) => b.addEventListener('click', () => choose(b.dataset.part)));
     go('home', true); new ResizeObserver(fit).observe(app); new ResizeObserver(() => { if (s.step !== 'home') fit(); }).observe($('card')); document.fonts?.ready.then(fit);
-    if (saved && PARTS[saved.part]) { choose(saved.part); s.way = saved.way; go('way', true); }
+    if (saved && PARTS[saved.part]) { choose(saved.part); Object.assign(s, { pull: saved.pull, way: saved.way }); go('pull', true); }
   }
-  const hot = window.claude?.hot; hot?.snapshot?.(() => (s.step === 'home' || s.part === 'own' ? {} : { part: s.part, way: s.way }));
+  const hot = window.claude?.hot; hot?.snapshot?.(() => (s.step === 'home' || s.part === 'own' ? {} : { part: s.part, pull: s.pull, way: s.way }));
   hot?.ready ? hot.ready(start) : start(hot?.data);
 }

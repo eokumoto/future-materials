@@ -34,6 +34,7 @@ They need [Playwright](https://playwright.dev) and the page served as above:
 
     node tests/every-way.js hook bracket handle rack keys
     node tests/own-file.js
+    node tests/turning.js
 
 ## What it can't tell you
 

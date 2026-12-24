@@ -29,7 +29,7 @@ const PARTS = (() => {
       make: () => triangles(plate(30, 62, 5, 7), acrossX([[2, -29, 0], [5, -28, 1], [9, -22, 5], [47, -22, 12], [47, 7, 4.4], [37, 7, 4.4], [37, -12, 6], [10, -12, 5], [5, -5, 1], [2, -4, 0]], 10, 1.5)),
     },
     bracket: {
-      name: 'Shelf bracket', use: 'A full shelf sits on top.', load: 'shelf', pull: 'down', at: [0, 0, 66], reach: 9, loop: 13, rests: { from: [-99, -0.8, 6], to: [99, 9, 99] }, screws: [[-6, -64, 5], [6, -64, 5]],
+      name: 'Shelf bracket', use: 'A full shelf sits on top.', load: 'shelf', pull: 'down', pulls: { down: 'Weight on top' }, at: [0, 0, 66], reach: 9, loop: 13, rests: { from: [-99, -0.8, 6], to: [99, 9, 99] }, screws: [[-6, -64, 5], [6, -64, 5]],
       ways: { back: 'Flat on its back', side: 'On its side', stand: 'Shelf side down' },
       make: () => triangles(acrossX([[0, 0, 2], [0, -72, 2], [5, -72, 2], [5, -5, 3], [76, -5, 2], [76, 0, 2]], 20, 0.8), acrossX([[3, -3, 0], [3, -56, 0], [8, -56, 3], [58, -8, 4], [58, -3, 0]], 5, 0.4)),
     },
@@ -39,7 +39,7 @@ const PARTS = (() => {
       make: () => triangles(acrossY([[-52, 0, 0], [-40, 0, 0], [-40, 25, 7], [40, 25, 7], [40, 0, 0], [52, 0, 0], [52, 35, 14], [-52, 35, 14]], 11, 2)),
     },
     rack: {
-      name: 'Tool rack', use: 'Tools hang on the pegs. This tests one peg.', load: 'tools', pull: 'down', at: [0, 0, 36], reach: 7, loop: 9, rests: { from: [-5, 2, 8], to: [5, 9, 38] }, screws: [[-44, 0, 5], [-15, 0, 5], [15, 0, 5], [44, 0, 5]],
+      name: 'Tool rack', use: 'Tools hang on the pegs.', note: 'This tests one peg.', load: 'tools', pull: 'down', pulls: { down: 'Tools hanging' }, at: [0, 0, 36], reach: 7, loop: 9, rests: { from: [-5, 2, 8], to: [5, 9, 38] }, screws: [[-44, 0, 5], [-15, 0, 5], [15, 0, 5], [44, 0, 5]],
       ways: { back: 'Flat on its back', side: 'On one end', stand: 'On its long edge' },
       make: () => triangles(plate(102, 34, 5, 8), peg(-30, 5, 35), peg(0, 5, 35), peg(30, 5, 35)),
     },
