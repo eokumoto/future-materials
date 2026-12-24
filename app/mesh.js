@@ -40,3 +40,22 @@ const MESH = {
     return g;
   },
 };
+
+// Where the scale's ring goes round the part, so that it's pulled tight along `dir`. `mid` is a point inside the bar it grabs.
+// Returns the ring's middle, its size and which way the bar runs, or null if the part is too thick there for a ring.
+MESH.grip = (tris, mid, dir) => {
+  const wall = (a) => { // how far the plastic goes from `mid` along axis a, both ways
+    const b = (a + 1) % 3, c = (a + 2) % 3, out = [Infinity, Infinity], y = mid[b] + 0.0131, z = mid[c] + 0.0173; // a hair off, to miss the triangles' edges
+    for (let i = 0; i < tris.length; i += 9) {
+      const p = [0, 3, 6].map((k) => [tris[i + k + b] - y, tris[i + k + c] - z]), w = [0, 1, 2].map((k) => { const m = p[(k + 1) % 3], n = p[(k + 2) % 3]; return m[0] * n[1] - m[1] * n[0]; }), sum = w[0] + w[1] + w[2];
+      if (!sum || w.some((v) => v / sum < 0)) continue;
+      const d = (w[0] * tris[i + a] + w[1] * tris[i + 3 + a] + w[2] * tris[i + 6 + a]) / sum - mid[a], side = d > 0 ? 1 : 0; out[side] = Math.min(out[side], Math.abs(d));
+    }
+    return out;
+  };
+  const d = dir.findIndex((v) => v), [e, f] = [0, 1, 2].filter((a) => a !== d), size = [0, 1, 2].map(wall), across = size.map((s) => s[0] + s[1]);
+  const along = across[e] > across[f] ? e : f, other = along === e ? f : e, thick = across[d], wide = across[other];
+  const r = Math.max(4, (Math.hypot(thick, wide) / 2 + 0.4) / 0.87); if (!(r < 32)) return null;
+  const middle = [...mid]; for (const a of [d, other]) middle[a] += (size[a][1] - size[a][0]) / 2; middle[d] += dir[d] * (0.87 * r - thick / 2 - 0.2);
+  return { middle, r, along };
+};

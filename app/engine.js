@@ -106,22 +106,26 @@ function setUp(tris, { at, reach, cubes = 9000, h }) {
       corners.push(nodeId[q]);
     }
   }
-  const count = spots.length / 3, seen = new Uint8Array(count), held = new Uint8Array(count), pulled = [];
-  for (const c of corners) seen[c]++;
-  let nearest = -1, gap = Infinity;
-  for (let i = 0; i < count; i++) {
-    if (Math.abs(spots[3 * i + 2]) < 0.55 * h) held[i] = 1;
-    const far = Math.hypot(spots[3 * i] - at[0], spots[3 * i + 1] - at[1], spots[3 * i + 2] - at[2]);
-    if (seen[i] < 8 && !held[i]) { if (far < reach) pulled.push(i); if (far < gap) { gap = far; nearest = i; } }
-  }
-  if (!pulled.length && nearest >= 0) pulled.push(nearest);
+  const count = spots.length / 3, held = new Uint8Array(count);
+  for (let i = 0; i < count; i++) if (Math.abs(spots[3 * i + 2]) < 0.55 * h) held[i] = 1;
   // Only what is joined to the held side can carry load; loose crumbs would make the sums blow up.
   const group = new Int32Array(count).map((_, i) => i), root = (i) => { while (group[i] !== i) i = group[i] = group[group[i]]; return i; };
   for (let e = 0; e < cells.length; e++) for (let c = 1; c < 8; c++) group[root(corners[8 * e + c])] = root(corners[8 * e]);
   const anchored = new Set(); for (let i = 0; i < count; i++) if (held[i]) anchored.add(root(i));
-  const joined = pulled.filter((i) => anchored.has(root(i)));
   for (let i = 0; i < count; i++) if (!anchored.has(root(i))) held[i] = 1;
-  return { grid, h, cells, corners: Int32Array.from(corners), count, held, pulled: joined, spots };
+  return grab({ grid, h, cells, corners: Int32Array.from(corners), count, held, spots, loose: Uint8Array.from(held, (_, i) => !anchored.has(root(i))) }, at, reach);
+}
+
+// The same part pulled over a patch of surface around another spot.
+function grab(m, at, reach) {
+  const { count, held, loose, spots } = m, seen = new Uint8Array(count), pulled = []; for (const c of m.corners) seen[c]++;
+  let nearest = -1, gap = Infinity;
+  for (let i = 0; i < count; i++) {
+    if (seen[i] === 8 || (held[i] && !loose[i])) continue; const far = Math.hypot(spots[3 * i] - at[0], spots[3 * i + 1] - at[1], spots[3 * i + 2] - at[2]);
+    if (far < reach) pulled.push(i); if (far < gap) { gap = far; nearest = i; }
+  }
+  if (!pulled.length && nearest >= 0) pulled.push(nearest);
+  return { ...m, pulled: pulled.filter((i) => !loose[i]) };
 }
 
 // The same part with the load resting on a stretch of its surface, { from, to }, instead of pulling at one spot.
@@ -283,16 +287,16 @@ function describe(m, tris) {
   return { grams: volumeOf(tris) * PLA.density, ways, thin: whole ? thin / whole : 1, leaky: m.grid.leaky, cubes: m.cells.length, joined: m.pulled.length > 0, grid: { n, lo: m.grid.lo, h: m.h } };
 }
 
-if (typeof module !== 'undefined') module.exports = { PLA, PULLS, WAYS, GRAVITY, volumeOf, boundsOf, setUp, rest, solve, stresses, judge, describe, picture };
+if (typeof module !== 'undefined') module.exports = { PLA, PULLS, WAYS, GRAVITY, volumeOf, boundsOf, setUp, grab, rest, solve, stresses, judge, describe, picture };
 else {
   self.onmessage = ({ data }) => {
-    const { job, tris, at, reach, rests, order } = data;
+    const { job, tris, at, reach, rests, grabs = {}, order } = data;
     try {
       const m = setUp(tris, { at, reach }), about = describe(m, tris);
       self.postMessage({ job, about });
       if (!about.joined) return;
       for (const pull of order) {
-        const load = rests && pull === 'down' ? rest(m, rests) : m, { u } = solve(load, PULLS[pull]), holds = judge(load, stresses(m, u)), fields = {}; let most = 0;
+        const load = rests && pull === 'down' ? rest(m, rests) : grabs[pull] ? grab(m, grabs[pull].at, reach) : m, { u } = solve(load, PULLS[pull] || PULLS.down), holds = judge(load, stresses(m, u)), fields = {}; let most = 0;
         for (let i = 0; i < u.length; i += 3) most = Math.max(most, Math.hypot(u[i], u[i + 1], u[i + 2]));
         for (const way in holds) { fields[way] = picture(m, u, holds[way].near); delete holds[way].near; }
         self.postMessage({ job, pull, holds, fields, most }, Object.values(fields).map((f) => f.buffer));

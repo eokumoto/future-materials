@@ -1,13 +1,13 @@
 // The workshop: a pegboard wall with the parts on it, and a bench with a printer.
 const AXES = { side: [1, 0, 0], stand: [0, 1, 0], back: [0, 0, 1] };
-const PULL_DIR = { down: [0, -1, 0], out: [0, 0, 1], side: [1, 0, 0] };
+const PULL_DIR = { down: [0, -1, 0], hang: [0, -1, 0], out: [0, 0, 1], side: [1, 0, 0] };
 const COLOURS = { board: '#e9a820', bench: '#c9955a', plastic: 0x1d4ed8, broken: 0xe2331f, metal: 0xb9bdc4, dark: 0x23252b };
 
 function makeScene(canvas) {
   const T = THREE, V = (a) => new T.Vector3(...a), calm = matchMedia('(prefers-reduced-motion: reduce)');
   const gl = new T.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: true });
   gl.localClippingEnabled = true; gl.shadowMap.enabled = true; gl.shadowMap.type = T.PCFSoftShadowMap; gl.toneMapping = T.ACESFilmicToneMapping; gl.toneMappingExposure = 1.05;
-  const scene = new T.Scene(), cam = new T.PerspectiveCamera(28, 1, 10, 4000);
+  const scene = new T.Scene(); scene.background = new T.Color(COLOURS.board); const cam = new T.PerspectiveCamera(28, 1, 10, 4000);
 
   // Light: a big soft window up on the left, a warm lamp, and reflections of both.
   {
@@ -25,7 +25,7 @@ function makeScene(canvas) {
   const block = (w, h, d, r = 1.5) => { const s = new T.Shape(), a = w / 2 - r, b = h / 2 - r; s.moveTo(-a - r, -b); s.absarc(-a, -b, r, Math.PI, 1.5 * Math.PI); s.absarc(a, -b, r, 1.5 * Math.PI, 2 * Math.PI); s.absarc(a, b, r, 0, 0.5 * Math.PI); s.absarc(-a, b, r, 0.5 * Math.PI, Math.PI); return new T.ExtrudeGeometry(s, { depth: d - 1, bevelSize: 0.5, bevelThickness: 0.5, bevelOffset: -0.5, bevelSegments: 2, curveSegments: 5 }).translate(0, 0, -d / 2 + 0.5); };
 
   // Pegboard: 6 mm holes, 25.4 mm apart, drawn 8 x 8 to a tile so the scuffs don't obviously repeat.
-  const HOLE = 25.4, board = new T.Mesh(new T.PlaneGeometry(HOLE * 160, HOLE * 160), standard(0xffffff, 0.62, 0, {
+  const HOLE = 25.4, board = new T.Mesh(new T.PlaneGeometry(HOLE * 640, HOLE * 640), standard(0xffffff, 0.62, 0, {
     map: paint(1024, 1024, (c, w) => {
       c.fillStyle = COLOURS.board; c.fillRect(0, 0, w, w);
       for (let i = 0; i < 2600; i++) { c.fillStyle = rnd() > 0.5 ? 'rgba(255,225,140,.05)' : 'rgba(110,60,0,.045)'; c.fillRect(rnd() * w, rnd() * w, 2 + rnd() * 60, 1 + rnd() * 2); }
@@ -33,7 +33,7 @@ function makeScene(canvas) {
         const x = 64 + 128 * i, y = 64 + 128 * j; c.beginPath(); c.arc(x + 1.5, y + 2, 16.5, 0, 7); c.fillStyle = 'rgba(255,236,176,.75)'; c.fill();
         const g = c.createLinearGradient(x, y - 15, x, y + 15); g.addColorStop(0, '#2b1a05'); g.addColorStop(1, '#6b4410'); c.beginPath(); c.arc(x, y, 15, 0, 7); c.fillStyle = g; c.fill();
       }
-    }, [20, 20]),
+    }, [80, 80]),
   }));
   board.receiveShadow = true; scene.add(board);
 
@@ -114,10 +114,10 @@ function makeScene(canvas) {
   function putScrews(to, list = []) { for (const [x, y, z] of list) { const s = add(to, screwHead, screwMat, x, y, z); add(s, new T.BoxGeometry(4.2, 0.9, 0.5), slotMat, 0, 0, 1.5, false).rotation.z = 0.6; add(s, new T.BoxGeometry(0.9, 4.2, 0.5), slotMat, 0, 0, 1.5, false).rotation.z = 0.6; } }
 
   // The luggage scale that does the pulling. Its own -y points the way it pulls.
-  const scale = new T.Group(), ring = new T.Group(); scene.add(scale); let screen, writeScreen;
+  const scale = new T.Group(), ring = new T.Group(); scene.add(scale); let eyelet, screen, writeScreen;
   {
     const dark = standard(0x2a2c33, 0.4), web = standard(0xc8361f, 0.8), steel = standard(0xd5d8de, 0.25, 1);
-    scale.add(ring); add(ring, new T.TorusGeometry(1, 0.13, 14, 48), steel);
+    scale.add(ring); eyelet = add(scale.parent, new T.CylinderGeometry(1.4, 1.4, 11, 16), steel, 0, 0, 0); eyelet.visible = false; add(ring, new T.TorusGeometry(1, 0.13, 14, 48), steel);
     add(scale, new T.CylinderGeometry(1.5, 1.5, 12, 14), steel, 0, -6, 0); add(scale, block(30, 44, 13, 7), dark, 0, -32, 0);
     const c = document.createElement('canvas'); c.width = 256; c.height = 160; screen = new T.CanvasTexture(c); screen.colorSpace = T.SRGBColorSpace;
     writeScreen = (text) => { const x = c.getContext('2d'); x.fillStyle = '#cfe0b8'; x.fillRect(0, 0, 256, 160); x.fillStyle = '#1c2616'; x.textAlign = 'right'; x.font = '700 104px "Big Shoulders Display", "Arial Narrow", sans-serif'; x.fillText(text, 188, 116); x.font = '700 42px "Big Shoulders Display", "Arial Narrow", sans-serif'; x.fillText('kg', 240, 116); screen.needsUpdate = true; };
@@ -179,10 +179,17 @@ function makeScene(canvas) {
   };
   const mend = () => { broke = 0; whole.visible = true; pieces.visible = false; loose.position.set(0, 0, 0); loose.rotation.set(0, 0, 0); chips.count = 0; flying = []; u.uBend.value = 0; u.uHeat.value = 0; load = 0; for (const k in gear) for (const c of gear[k].children) { c.userData.t = 0; c.userData.v = null; } };
 
+  // Round the bar if a ring fits there. If not, the ring hangs off a small steel peg on the surface.
+  function takeHold(tris) {
+    const d = PULL_DIR[pull], g = MESH.grip(tris, spec.mid, d); if (g) { spec.grip = g; return; }
+    const n = V(spec.out || [0, 0, 1]), r = 9, m = V(spec.at).addScaledVector(n, 7).addScaledVector(V(d), 0.87 * r - 1.5);
+    eyelet.quaternion.setFromUnitVectors(new T.Vector3(0, 1, 0), n);
+    const along = [0, 1, 2].filter((a) => !d[a]).sort((a, b) => Math.abs(n.getComponent(b)) - Math.abs(n.getComponent(a)))[0]; spec.grip = { middle: m.toArray(), r, along, peg: V(spec.at).addScaledVector(n, 5).sub(m) };
+  }
   function placeScale() {
-    const d = V(PULL_DIR[pull]), y = d.clone().negate(), z = pull === 'out' ? new T.Vector3(0, 1, 0) : new T.Vector3(0, 0, 1), x = y.clone().cross(z), r = spec.loop;
-    scale.quaternion.setFromRotationMatrix(new T.Matrix4().makeBasis(x, y, z)); ring.scale.setScalar(r); ring.position.y = 0; ring.rotation.y = spec.across && pull !== 'side' ? Math.PI / 2 : 0;
-    const p = V(spec.at); if (broke) p.sub(V(spec.at)).applyEuler(loose.rotation).add(V(spec.at)).add(loose.position); else p.addScaledVector(d, load * bendMost);
+    const d = V(PULL_DIR[pull]), y = d.clone().negate(), z = pull === 'out' ? new T.Vector3(0, 1, 0) : new T.Vector3(0, 0, 1), x = y.clone().cross(z), { r, middle, along } = spec.grip;
+    scale.quaternion.setFromRotationMatrix(new T.Matrix4().makeBasis(x, y, z)); ring.scale.setScalar(r); ring.position.y = 0; ring.rotation.y = Math.abs(z.getComponent(along)) > 0.5 ? 0 : Math.PI / 2;
+    const p = V(middle); if (broke) p.sub(V(spec.at)).applyEuler(loose.rotation).add(V(spec.at)).add(loose.position); else p.addScaledVector(d, load * bendMost);
     scale.position.copy(p).addScaledVector(d, r * 0.0); scale.children.forEach((c) => { if (c !== ring) { if (c.userData.y === undefined) c.userData.y = c.position.y; c.position.y = c.userData.y - r + 1; } });
     if (load > 0.55 && !broke && !calm.matches) scale.position.addScaledVector(x, Math.sin(performance.now() / 21) * 0.35 * (load - 0.55));
   }
@@ -196,10 +203,14 @@ function makeScene(canvas) {
       const dist = Math.max(across / (fov * room.w / H), up / (fov * room.h / H)); put(dist, az, el); return;
     }
     const s = size.getSize(new T.Vector3());
+    const around = (from) => { // turn as far as it can go without seeing past the end of the wall
+      const mid = room.x + room.w / 2, end = (px) => Math.PI / 2 - Math.atan(2 * fov * px / H) - 0.1;
+      spin = Math.max(-end(W - mid) - from, Math.min(Math.max(0, end(mid) - from), spin)); return from + spin;
+    };
     if (mode === 'wall') { // the part and the scale pulling on it
-      const b = size.clone(); if (scale.visible) b.expandByPoint(V(spec.at).addScaledVector(V(PULL_DIR[pull]), 98 + spec.loop)); if (spec.load === 'shelf') b.expandByPoint(V([76, 78, 96])).expandByPoint(V([-76, 0, 0])); if (spec.load === 'tools') b.expandByPoint(V([0, -100, 40])); b.getCenter(wantLook); r = b.getSize(s).length() / 2 + 6; az = 0.74 + spin; el = (spec.load === 'shelf' ? 0.06 : 0.26) + tilt; }
+      const b = size.clone(); if (scale.visible) b.expandByPoint(V(spec.grip.middle).addScaledVector(V(PULL_DIR[pull]), 98 + spec.grip.r)); if (spec.load === 'shelf') b.expandByPoint(V([76, 78, 96])).expandByPoint(V([-76, 0, 0])); if (spec.load === 'tools') b.expandByPoint(V([0, -100, 40])); b.getCenter(wantLook); r = b.getSize(s).length() / 2 + 6; az = around(0.74); el = (spec.load === 'shelf' ? 0.06 : 0.26) + tilt; }
     else if (mode === 'hand') { wantLook.set(0, 0, 0); r = s.length() / 2 + 8; az = 0.0; el = 0.0; }
-    else { wantLook.set(0, tall * 0.46 + 4, 0); r = Math.max(66, tall * 0.62 + 18, wide * 0.6 + 14); az = 0.5 + spin; el = 0.34 + tilt; }
+    else { wantLook.set(0, tall * 0.46 + 4, 0); r = Math.max(66, tall * 0.62 + 18, wide * 0.6 + 14); az = around(0.5); el = 0.34 + tilt; }
     put(r / (fov * Math.min(room.w, room.h * 1.02) / H), az, el);
     function put(d, a, e) { wantEye.set(Math.sin(a) * Math.cos(e), Math.sin(e), Math.cos(a) * Math.cos(e)).multiplyScalar(d).add(wantLook); }
   }
@@ -223,7 +234,7 @@ function makeScene(canvas) {
     if (load > 0 && !broke) dirty = true;
     if (broke > 0) {
       const wasAt = broke; broke = Math.min(1, broke + dt / 0.5); const k = 1 + 1.6 * (broke - 1) ** 3 + 0.6 * (broke - 1) ** 2; // overshoots, then settles
-      loose.position.copy(breakBy).multiplyScalar(17 * k); loose.rotation.set(pull === 'down' ? 0.2 * k : 0, pull === 'side' ? 0.2 * k : 0, 0);
+      loose.position.copy(breakBy).multiplyScalar(17 * k); loose.rotation.set(pull === 'down' || pull === 'hang' ? 0.2 * k : 0, pull === 'side' ? 0.2 * k : 0, 0);
       const pivot = V(spec.at); loose.position.add(pivot).sub(pivot.clone().applyEuler(loose.rotation)); if (wasAt < 1) dirty = true;
     }
     if (flying.length) {
@@ -237,8 +248,8 @@ function makeScene(canvas) {
   }
   function render(w, h, jolt = 0) {
     holder.updateMatrixWorld(true); for (const k of ['keep', 'lose']) local[k].forEach((p, i) => world[k][i].copy(p).applyMatrix4(k === 'lose' ? loose.matrixWorld : holder.matrixWorld));
-    if (scale.visible) placeScale();
-    cam.position.copy(eye); cam.position.y += jolt; cam.lookAt(look); cam.near = Math.max(1, eye.distanceTo(look) - 700); cam.far = eye.distanceTo(look) + 3000;
+    if (scale.visible) placeScale(); eyelet.visible = scale.visible && !!spec.grip.peg; if (eyelet.visible) eyelet.position.copy(scale.position).add(spec.grip.peg);
+    cam.position.copy(eye); cam.position.y += jolt; cam.lookAt(look); cam.near = Math.max(1, eye.distanceTo(look) - 700); cam.far = eye.distanceTo(look) + 9000;
     cam.setViewOffset(w, h, w / 2 - (room.x + room.w / 2), h / 2 - (room.y + room.h / 2), w, h);
     const f = mode === 'home' ? 290 : 150; if (sun.shadow.camera.right !== f) { Object.assign(sun.shadow.camera, { left: -f, right: f, top: f, bottom: -f, near: 10, far: 900 }); sun.shadow.camera.updateProjectionMatrix(); }
     sun.target.position.copy(wantLook); sun.position.set(-150, 260, 300).add(wantLook); if (mode === 'wall' || mode === 'home') sun.position.set(-130, 210, 300).add(wantLook);
@@ -297,14 +308,14 @@ function makeScene(canvas) {
       return out;
     },
     home() { show('home'); onTap = null; jump(); },
-    // A part on the wall. `next` is { at, loop, screws, across, ready }.
+    // A part on the wall. `next` is { at, mid, out, screws, load, ready }.
     load(key, tris, next) {
-      spec = next; if (key !== id) { id = key; shape?.dispose(); shape = MESH.geometry(tris); bare.forEach((m) => { m.geometry = shape; }); size.copy(shape.boundingBox); }
+      spec = next; spec.tris = tris; if (key !== id) { id = key; shape?.dispose(); shape = MESH.geometry(tris); bare.forEach((m) => { m.geometry = shape; }); size.copy(shape.boundingBox); }
       screws.clear(); putScrews(screws, next.screws); mend(); dirty = true;
     },
     hand(fn) { mend(); if (show('hand')) { holder.quaternion.setFromEuler(new T.Euler(0.5, -0.6, 0)); jump(); } u.uLayers.value = 0; onTap = fn; },
     aimAt(fn) { mend(); show('wall'); scale.visible = false; u.uLayers.value = 0; onTap = fn; },
-    onWall(dir, way) { mend(); pull = dir; preview = way ? 0 : 0.4; if (show('wall')) arrive(); onTap = null; writeScreen('0'); u.uLayers.value = way ? 1 : 0; if (way) u.uAxis.value.set(...AXES[way]); },
+    onWall(dir, way) { mend(); pull = dir; takeHold(spec.tris); preview = way ? 0 : 0.4; if (show('wall')) arrive(); onTap = null; writeScreen('0'); u.uLayers.value = way ? 1 : 0; if (way) u.uAxis.value.set(...AXES[way]); },
     onBench(way, plan) { mend(); if (show('bench')) arrive(); onTap = null; layDown(way, plan); print = calm.matches ? 1 : 0; dirty = true; },
     field(grid, data, most) {
       const t = new T.Data3DTexture(data, ...grid.n); t.format = T.RGBAFormat; t.type = T.FloatType; t.minFilter = t.magFilter = canFilter ? T.LinearFilter : T.NearestFilter; t.needsUpdate = true;
