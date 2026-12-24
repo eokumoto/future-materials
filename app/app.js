@@ -83,7 +83,7 @@
         if (!hit) return; const size = span(own.tris);
         if (hit.point[2] < 0.02 * size) { $('text').textContent = 'That spot is on the held side. Tap somewhere further out.'; return; }
         own.at = hit.point; own.reach = Math.max(2, size * 0.05); own.out = hit.normal; own.mid = hit.point.map((v, a) => v - hit.normal[a] * 0.6); own.pull = 'top'; own.load = 'weight'; 
-        const up = s.table ? 2 : 1; seat = MESH.seat(own.tris, hit.point, hit.normal, up, !s.table) || (s.table ? MESH.ledge(own.tris, hit.point, up, false) : null);
+        const up = s.table ? 2 : 1; seat = MESH.seat(own.tris, hit.point, hit.normal, up, !s.table) || MESH.ledge(own.tris, hit.point, up, !s.table);
         if (!seat && s.table) { $('text').textContent = 'A weight would slide off there. Tap a flatter spot.'; return fit(); }
         own.weight = seat; own.pulls = { ...(s.table ? OWN.tablePulls : OWN.pulls) }; if (!seat) delete own.pulls.top; s.pull = s.table || (seat && hit.normal[1] > 0.5) ? 'top' : 'down'; s.way = 'back'; study(own.tris, own); go('pull');
       });

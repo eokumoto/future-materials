@@ -73,7 +73,7 @@ MESH.seat = (tris, at, normal, up, onWall) => {
   }
   let r = Math.min(34, 0.8 * Math.max(...half)); if (onWall) r = Math.min(r, top[2]); const fine = MESH.split(tris, 4);
   for (let i = 0; i < fine.length; i += 3) if (fine[i + up] > top[up] + 1.5) r = Math.min(r, Math.hypot(fine[i + b] - top[b], fine[i + c] - top[c]) - 1);
-  return r < 4 ? null : { at: top, r, axis: up }; // null: too steep, or no room
+  return r < 2 ? null : { at: top, r, axis: up }; // null: too steep, or no room
 };
 
 // The nearest spot to `at` that faces up and has room for a weight, for when the part is too steep where it was tapped. Null if there isn't one.
