@@ -25,7 +25,7 @@ function makeScene(canvas) {
   const block = (w, h, d, r = 1.5) => { const s = new T.Shape(), a = w / 2 - r, b = h / 2 - r; s.moveTo(-a - r, -b); s.absarc(-a, -b, r, Math.PI, 1.5 * Math.PI); s.absarc(a, -b, r, 1.5 * Math.PI, 2 * Math.PI); s.absarc(a, b, r, 0, 0.5 * Math.PI); s.absarc(-a, b, r, 0.5 * Math.PI, Math.PI); return new T.ExtrudeGeometry(s, { depth: d - 1, bevelSize: 0.5, bevelThickness: 0.5, bevelOffset: -0.5, bevelSegments: 2, curveSegments: 5 }).translate(0, 0, -d / 2 + 0.5); };
 
   // Pegboard: 6 mm holes, 25.4 mm apart, drawn 8 x 8 to a tile so the scuffs don't obviously repeat.
-  const HOLE = 25.4, board = new T.Mesh(new T.PlaneGeometry(HOLE * 64, HOLE * 64), standard(0xffffff, 0.62, 0, {
+  const HOLE = 25.4, board = new T.Mesh(new T.PlaneGeometry(HOLE * 160, HOLE * 160), standard(0xffffff, 0.62, 0, {
     map: paint(1024, 1024, (c, w) => {
       c.fillStyle = COLOURS.board; c.fillRect(0, 0, w, w);
       for (let i = 0; i < 2600; i++) { c.fillStyle = rnd() > 0.5 ? 'rgba(255,225,140,.05)' : 'rgba(110,60,0,.045)'; c.fillRect(rnd() * w, rnd() * w, 2 + rnd() * 60, 1 + rnd() * 2); }
@@ -33,7 +33,7 @@ function makeScene(canvas) {
         const x = 64 + 128 * i, y = 64 + 128 * j; c.beginPath(); c.arc(x + 1.5, y + 2, 16.5, 0, 7); c.fillStyle = 'rgba(255,236,176,.75)'; c.fill();
         const g = c.createLinearGradient(x, y - 15, x, y + 15); g.addColorStop(0, '#2b1a05'); g.addColorStop(1, '#6b4410'); c.beginPath(); c.arc(x, y, 15, 0, 7); c.fillStyle = g; c.fill();
       }
-    }, [8, 8]),
+    }, [20, 20]),
   }));
   board.receiveShadow = true; scene.add(board);
 
@@ -203,7 +203,7 @@ function makeScene(canvas) {
   function render(w, h, jolt = 0) {
     holder.updateMatrixWorld(true); for (const k of ['keep', 'lose']) local[k].forEach((p, i) => world[k][i].copy(p).applyMatrix4(k === 'lose' ? loose.matrixWorld : holder.matrixWorld));
     if (scale.visible) placeScale();
-    cam.position.copy(eye); cam.position.y += jolt; cam.lookAt(look); cam.near = Math.max(1, eye.distanceTo(look) - 700); cam.far = eye.distanceTo(look) + 1600;
+    cam.position.copy(eye); cam.position.y += jolt; cam.lookAt(look); cam.near = Math.max(1, eye.distanceTo(look) - 700); cam.far = eye.distanceTo(look) + 3000;
     cam.setViewOffset(w, h, w / 2 - (room.x + room.w / 2), h / 2 - (room.y + room.h / 2), w, h);
     const f = mode === 'home' ? 290 : 150; if (sun.shadow.camera.right !== f) { Object.assign(sun.shadow.camera, { left: -f, right: f, top: f, bottom: -f, near: 10, far: 900 }); sun.shadow.camera.updateProjectionMatrix(); }
     sun.target.position.copy(wantLook); sun.position.set(-150, 260, 300).add(wantLook); if (mode === 'wall' || mode === 'home') sun.position.set(-130, 210, 300).add(wantLook);
