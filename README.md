@@ -42,6 +42,7 @@ They need [Playwright](https://playwright.dev) and the page served as above:
 - No real print has been tested against it yet.
 - It assumes solid PLA. A part with sparse infill holds less.
 - Weights on your own part count as crushing it at 51 MPa. The datasheet has no number for squashing, so that one is a careful guess.
+- A weight that leans on a slope pushes on it with only part of its weight. The rest sits on the base, and that part isn't loaded.
 - A part on a table is treated as stuck down, so it can't tip over, and thin legs can't buckle.
 - Loading stops at 500 kg.
 - It leaves out heat, slow sagging over months, knocks and screws pulling out of the wall.

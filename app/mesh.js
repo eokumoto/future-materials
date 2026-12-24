@@ -73,7 +73,7 @@ MESH.seat = (tris, at, normal, up, onWall) => {
   }
   let r = Math.min(34, 0.8 * Math.max(...half)); if (onWall) r = Math.min(r, top[2]); const fine = MESH.split(tris, 4);
   for (let i = 0; i < fine.length; i += 3) if (fine[i + up] > top[up] + 1.5) r = Math.min(r, Math.hypot(fine[i + b] - top[b], fine[i + c] - top[c]) - 1);
-  return r < 2 ? null : { at: top, r, axis: up }; // null: too steep, or no room
+  return r < 2 ? null : { at: top, r, normal: [0, 1, 2].map((a) => (a === up ? 1 : 0)) }; // null: too steep, or no room
 };
 
 // The nearest spot to `at` that faces up and has room for a weight, for when the part is too steep where it was tapped. Null if there isn't one.
@@ -85,4 +85,22 @@ MESH.ledge = (tris, at, up, onWall) => {
   }
   for (const [, p] of found.sort((a, b) => a[0] - b[0]).slice(0, 30)) { const s = MESH.seat(tris, p, normal, up, onWall); if (s) return s; }
   return null;
+};
+
+// Where something would lean on a part that stands on a table (z up): the slope that was tapped, or else the biggest flat slope. Null if there isn't one.
+MESH.lean = (tris, at, normal) => {
+  const slopes = (z) => z > 0.12 && z < 0.9, lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9]; for (let i = 0; i < tris.length; i++) { lo[i % 3] = Math.min(lo[i % 3], tris[i]); hi[i % 3] = Math.max(hi[i % 3], tris[i]); }
+  if (!slopes(normal[2])) {
+    const t = MESH.split(tris, 6), flats = new Map(), [w, d, h] = hi.map((v, a) => v - lo[a]);
+    for (let i = 0; i < t.length; i += 9) {
+      const a = [0, 1, 2].map((k) => t[i + 3 + k] - t[i + k]), b = [0, 1, 2].map((k) => t[i + 6 + k] - t[i + k]), c = [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]], size = Math.hypot(...c), n = c.map((v) => v / size);
+      if (!(size > 1e-6) || !slopes(n[2])) continue; const p = [0, 1, 2].map((k) => (t[i + k] + t[i + 3 + k] + t[i + 6 + k]) / 3), key = [...n.map((v) => Math.round(v * 20)), Math.round((p[0] * n[0] + p[1] * n[1] + p[2] * n[2]) / 3)].join();
+      const f = flats.get(key) || { n, area: 0, sum: [0, 0, 0], spots: [] }; f.area += size / 2; f.sum = f.sum.map((v, k) => v + p[k] * size / 2); f.spots.push(p); flats.set(key, f);
+    }
+    const best = [...flats.values()].sort((a, b) => b.area - a.area)[0]; if (!best || best.area < 0.15 * Math.max(w * d, w * h, d * h)) return null;
+    const mid = best.sum.map((v) => v / best.area), far = (p) => Math.hypot(...p.map((v, k) => v - mid[k])); normal = best.n; at = best.spots.reduce((a, b) => (far(b) < far(a) ? b : a));
+  }
+  const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(...normal), new THREE.Vector3(0, 0, 1)), v = new THREE.Vector3(), turned = new Float32Array(tris.length); // lay the slope flat to see how big a weight fits
+  for (let i = 0; i < tris.length; i += 3) v.set(tris[i], tris[i + 1], tris[i + 2]).applyQuaternion(q).toArray(turned, i);
+  const seat = MESH.seat(turned, v.set(...at).applyQuaternion(q).toArray(), [0, 0, 1], 2, false); return seat && seat.r >= 4 ? { at, r: seat.r, normal } : null;
 };

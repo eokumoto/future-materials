@@ -155,18 +155,22 @@ function makeScene(canvas) {
   let preview = 0; // how full to show it before the test starts
   const using = () => gear[spec?.load];
   function placeGear(dt) {
-    const g = using(); if (!g) return; const own = spec.load === 'weight', fit = own ? spec.weight.r / 34 : 1, ground = own && table ? -spec.weight.at[2] / fit : -Infinity;
-    if (own) { g.scale.setScalar(fit); g.quaternion.setFromAxisAngle(new T.Vector3(1, 0, 0), table ? Math.PI / 2 : 0); if (!broke) g.position.copy(V(spec.weight.at)).addScaledVector(V(give), load * bendMost); }
+    const g = using(); if (!g) return; const own = spec.load === 'weight', leaning = pull === 'lean', fit = own ? Math.max(spec.weight.r, table ? 0 : 0.1 * size.getSize(new T.Vector3()).length()) / 34 : 1, ground = own && table ? -spec.weight.at[2] / fit : -Infinity;
+    if (own) { g.scale.set(fit, leaning ? 0.5 * fit : fit, fit); g.quaternion.setFromUnitVectors(new T.Vector3(0, 1, 0), V(spec.weight.normal)); if (!broke) g.position.copy(V(spec.weight.at)).addScaledVector(V(give), load * bendMost); }
     const lean = load * bendMost / Math.max(20, size.max.z);
     for (const c of g.children) {
-      const d = c.userData; if (d.v) { d.v.y -= 620 * dt; c.position.addScaledVector(d.v, dt); c.rotation.x += d.w.x * dt; c.rotation.z += d.w.z * dt; const floor = ground + d.home.p.y; if (c.position.y < floor) { c.position.y = floor; c.rotation.copy(d.home.r); d.v.set(0, 0, 0); d.w.set(0, 0, 0); continue; } if (c.position.y > -500) dirty = true; else c.visible = false; continue; }
+      const d = c.userData; if (d.v && leaning) { // they fall the way things fall in the room, however the stack was tilted
+        const lab = c.position.clone().multiply(g.scale).applyQuaternion(g.quaternion).add(g.position); if (lab.z < 0.92 * spec.weight.r) continue;
+        d.v.z -= 620 * dt; lab.addScaledVector(d.v, dt); c.position.copy(lab.sub(g.position).applyQuaternion(g.quaternion.clone().invert()).divide(g.scale)); c.rotation.x += d.w.x * dt; dirty = true; continue;
+      }
+      if (d.v) { d.v.y -= 620 * dt; c.position.addScaledVector(d.v, dt); c.rotation.x += d.w.x * dt; c.rotation.z += d.w.z * dt; const floor = ground + d.home.p.y; if (c.position.y < floor) { c.position.y = floor; c.rotation.copy(d.home.r); d.v.set(0, 0, 0); d.w.set(0, 0, 0); continue; } if (c.position.y > -500) dirty = true; else c.visible = false; continue; }
       c.visible = Math.max(filled, preview) >= d.arrive; if (!c.visible) { d.t = 0; continue; } d.t = calm.matches ? 1 : Math.min(1, d.t + dt / 0.22); if (d.t < 1) dirty = true;
       const away = (1 - d.t) ** 2; c.position.copy(d.home.p); c.rotation.copy(d.home.r);
       if (own) c.position.y += away * 60; else if (spec.load === 'shelf') { c.position.y += away * 60; c.position.applyAxisAngle(new T.Vector3(1, 0, 0), lean); c.rotation.x += lean; } else { c.position.z += away * 70; c.position.y -= lean * c.position.z; }
     }
   }
   const dropGear = () => { for (const c of using()?.children || []) { if (calm.matches) { c.visible = false; continue; } c.userData.v = new T.Vector3((rnd() - 0.5) * 70, 10 + rnd() * 30, 40 + rnd() * 70); c.userData.w = new T.Vector3(1 + rnd() * 3, 0, (rnd() - 0.5) * 4);
-    if (spec.load === 'weight' && table) { // slide off the front and land on the table, clear of the part
+    if (pull === 'lean') { const n = spec.weight.normal; c.userData.v.set(n[0] * 60, n[1] * 60, 0).multiplyScalar(1 + rnd()); c.userData.w.set(1, 0, 0); } else if (spec.load === 'weight' && table) { // slide off the front and land on the table, clear of the part
       const { at, r } = spec.weight, k = r / 34, v = c.userData.v, h = at[2] / k; v.x *= 0.3; v.z = ((at[1] - size.min.y) / k + 42) / ((v.y + Math.sqrt(v.y ** 2 + 1240 * h)) / 620) * (1 + rnd() * 0.1); c.userData.w.set(0.6, 0, 0);
     } } };
 
@@ -179,7 +183,7 @@ function makeScene(canvas) {
 
   let mode = 'home', id = null, size = new T.Box3(), pull = 'down', spec = null, room = { x: 0, y: 0, w: 1, h: 1 }, dirty = true, still = false;
   let spin = 0, tilt = 0, broke = 0, breakBy = new T.Vector3(), print = 1, tall = 0, wide = 0, shake = 0, wasBad = 0, load = 0, filled = 0, bendMost = 0, give = [0, 0, 0];
-  const towards = () => (table && pull === 'top' ? [0, 0, -1] : PULL_DIR[pull]);
+  const towards = () => (pull === 'lean' ? spec.weight.normal.map((v) => -v) : table && pull === 'top' ? [0, 0, -1] : PULL_DIR[pull]);
   const look = new T.Vector3(), eye = new T.Vector3(), wantLook = new T.Vector3(), wantEye = new T.Vector3(), turn = new T.Quaternion();
   const setLocal = (hold) => { // tell both sets of planes which box of the part is coming off
     const a = hold.axis, s = hold.side, d = new T.Vector3().setComponent(a, s);
@@ -193,6 +197,7 @@ function makeScene(canvas) {
 
   // Round the bar if a ring fits there. If not, the ring hangs off a small steel peg on the surface.
   function takeHold(tris) {
+    if (pull === 'lean') return;
     const d = towards(), g = MESH.grip(tris, spec.mid, d); if (g) { spec.grip = g; return; }
     const n = V(spec.out || [0, 0, 1]), r = 9, m = V(spec.at).addScaledVector(n, 7).addScaledVector(V(d), 0.87 * r - 1.5);
     eyelet.quaternion.setFromUnitVectors(new T.Vector3(0, 1, 0), n);
@@ -220,7 +225,7 @@ function makeScene(canvas) {
       spin = Math.max(-end(W - mid) - from, Math.min(Math.max(0, end(mid) - from), spin)); return from + spin;
     };
     if (mode === 'wall') { // the part and the scale pulling on it
-      const b = size.clone(); if (scale.visible) b.expandByPoint(V(spec.grip.middle).addScaledVector(V(towards()), 98 + spec.grip.r)); if (spec.load === 'shelf') b.expandByPoint(V([76, 78, 96])).expandByPoint(V([-76, 0, 0])); if (spec.load === 'tools') b.expandByPoint(V([0, -100, 40])); if (spec.weight && using()) { const { at, r: w } = spec.weight; for (const t of [-1, 1]) b.expandByPoint(V(at).add(upright(t * w, t > 0 ? 2.4 * w : 0, t * w))); } b.getCenter(wantLook).applyQuaternion(lab.quaternion); r = b.getSize(s).length() / 2 + 6; az = around(table ? 0.5 : 0.74); el = (spec.load === 'shelf' ? 0.06 : 0.26) + tilt; }
+      const b = size.clone(); if (scale.visible) b.expandByPoint(V(spec.grip.middle).addScaledVector(V(towards()), 98 + spec.grip.r)); if (spec.load === 'shelf') b.expandByPoint(V([76, 78, 96])).expandByPoint(V([-76, 0, 0])); if (spec.load === 'tools') b.expandByPoint(V([0, -100, 40])); if (spec.weight && using()) { const { at, r: w, normal } = spec.weight; if (pull === 'lean') b.expandByPoint(V(at).addScaledVector(V(normal), 1.2 * w)); else for (const t of [-1, 1]) b.expandByPoint(V(at).add(upright(t * w, t > 0 ? 2.4 * w : 0, t * w))); } b.getCenter(wantLook).applyQuaternion(lab.quaternion); r = b.getSize(s).length() / 2 + 6; az = around(table ? 0.5 : 0.74); el = (spec.load === 'shelf' ? 0.06 : 0.26) + tilt; }
     else if (mode === 'hand') { wantLook.set(0, 0, 0); r = s.length() / 2 + 8; az = 0.0; el = 0.0; }
     else { wantLook.set(0, tall * 0.46 + 4, 0); r = Math.max(66, tall * 0.62 + 18, wide * 0.6 + 14); az = around(0.5); el = 0.34 + tilt; }
     put(r / (fov * Math.min(room.w, room.h * 1.02) / H), az, el);
@@ -246,7 +251,8 @@ function makeScene(canvas) {
     if (load > 0 && !broke) dirty = true;
     if (broke > 0) {
       const wasAt = broke; broke = Math.min(1, broke + dt / 0.5); const k = 1 + 1.6 * (broke - 1) ** 3 + 0.6 * (broke - 1) ** 2; // overshoots, then settles
-      const tip = table && pull === 'top'; loose.position.copy(breakBy).multiplyScalar((tip ? 24 : 17) * k); loose.rotation.set(pull === 'down' || pull === 'hang' || pull === 'top' ? (tip ? 0.3 : 0.2) * k : 0, pull === 'side' ? 0.2 * k : 0, 0);
+      const tip = table && pull !== 'side'; loose.position.copy(breakBy).multiplyScalar((tip ? 24 : 17) * k); loose.rotation.set(pull === 'down' || pull === 'hang' || pull === 'top' ? (tip ? 0.3 : 0.2) * k : 0, pull === 'side' ? 0.2 * k : 0, 0);
+      if (pull === 'lean') loose.rotation.set(-0.3 * k * breakBy.y, 0.3 * k * breakBy.x, 0);
       const pivot = V(spec.at); loose.position.add(pivot).sub(pivot.clone().applyEuler(loose.rotation)); if (wasAt < 1) dirty = true;
     }
     if (flying.length) {
@@ -336,7 +342,7 @@ function makeScene(canvas) {
     },
     strain(k, text, full = k) { load = Math.max(0.001, k); filled = Math.max(0.001, full); u.uBend.value = k * spec.bend; u.uHeat.value = k; writeScreen(text); dirty = true; },
     snap(hold) {
-      setLocal(hold); u.uBend.value = 0; u.uHeat.value = 0.55; whole.visible = false; pieces.visible = true; breakBy.copy(V(towards())).multiplyScalar(0.6).add(new T.Vector3().setComponent(hold.axis, hold.side)).normalize(); if (table && towards()[2]) breakBy.copy(upright(0.5, 0, 0.87)); else if (breakBy.y > 0) breakBy.set(0, 0.25, 0.97); // a top that comes off under a load slides forward, it doesn't float up
+      setLocal(hold); u.uBend.value = 0; u.uHeat.value = 0.55; whole.visible = false; pieces.visible = true; breakBy.copy(V(towards())).multiplyScalar(0.6).add(new T.Vector3().setComponent(hold.axis, hold.side)).normalize(); if (pull === 'lean') breakBy.set(towards()[0], towards()[1], 0).normalize(); else if (table && towards()[2]) breakBy.copy(upright(0.5, 0, 0.87)); else if (breakBy.y > 0) breakBy.set(0, 0.25, 0.97); // a top that comes off under a load slides forward, it doesn't float up
       broke = calm.matches ? 1 : 0.02; if (calm.matches) { dropGear(); dirty = true; return; }
       dropGear(); shake = 1; flying = Array.from({ length: 22 }, () => ({ p: V(hold.at).add(new T.Vector3(rnd() - 0.5, rnd() - 0.5, rnd() - 0.5).multiplyScalar(9)), v: upright((rnd() - 0.5) * 170, rnd() * 130, 30 + rnd() * 150), a: rnd() * 6, s: 0.4 + rnd() })); chips.count = 22; dirty = true;
     },

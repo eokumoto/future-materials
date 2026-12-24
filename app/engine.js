@@ -136,10 +136,13 @@ function rest(m, { from, to }) {
   return { ...m, pulled, spread: true };
 }
 
-// The same part with a round weight sitting on it, { at, r, axis }: `axis` is the one that points up.
-function press(m, { at, r, axis }) {
-  const near = new Uint8Array(m.count), pulled = [], o = [0, 1, 2].filter((a) => a !== axis); for (const c of m.corners) near[c]++;
-  for (let i = 0; i < m.count; i++) if (!m.held[i] && near[i] < 8 && Math.abs(m.spots[3 * i + axis] - at[axis]) < 1.1 * m.h && Math.hypot(m.spots[3 * i + o[0]] - at[o[0]], m.spots[3 * i + o[1]] - at[o[1]]) < r) pulled.push(i);
+// The same part with a round weight lying against it, { at, r, normal }: `normal` points out of the surface under the weight.
+function press(m, { at, r, normal }) {
+  const near = new Uint8Array(m.count), pulled = [], axis = [0, 1, 2].reduce((x, y) => (Math.abs(normal[y]) > Math.abs(normal[x]) ? y : x)); for (const c of m.corners) near[c]++;
+  for (let i = 0; i < m.count; i++) {
+    if (m.held[i] || near[i] > 7) continue; const d = [0, 1, 2].map((a) => m.spots[3 * i + a] - at[a]), out = d[0] * normal[0] + d[1] * normal[1] + d[2] * normal[2];
+    if (Math.abs(out) < 1.1 * m.h && Math.hypot(...d.map((v, a) => v - out * normal[a])) < r) pulled.push(i);
+  }
   return { ...(pulled.length ? { ...m, pulled } : grab(m, at, r)), spread: true, pressed: axis };
 }
 
@@ -298,13 +301,13 @@ function describe(m, tris) {
 if (typeof module !== 'undefined') module.exports = { PLA, PULLS, WAYS, GRAVITY, volumeOf, boundsOf, setUp, grab, rest, press, solve, stresses, judge, describe, picture };
 else {
   self.onmessage = ({ data }) => {
-    const { job, tris, at, reach, rests, weight, grabs = {}, order } = data;
+    const { job, tris, at, reach, rests, weight, lean, grabs = {}, order } = data;
     try {
       const m = setUp(tris, { at, reach }), about = describe(m, tris);
       self.postMessage({ job, about });
       if (!about.joined) return;
       for (const pull of order) {
-        const load = pull === 'top' ? press(m, weight) : rests && pull === 'down' ? rest(m, rests) : grabs[pull] ? grab(m, grabs[pull].at, reach) : m, { u } = solve(load, pull === 'top' ? [0, 1, 2].map((a) => (a === weight.axis ? -1 : 0)) : PULLS[pull] || PULLS.down), holds = judge(load, stresses(m, u)), fields = {}; let most = 0;
+        const load = pull === 'top' ? press(m, weight) : pull === 'lean' ? press(m, lean) : rests && pull === 'down' ? rest(m, rests) : grabs[pull] ? grab(m, grabs[pull].at, reach) : m, { u } = solve(load, pull === 'top' ? weight.normal.map((v) => -v) : pull === 'lean' ? lean.normal.map((v) => -v * lean.normal[2]) /* only this much of a leaning weight pushes on the slope */ : PULLS[pull] || PULLS.down), holds = judge(load, stresses(m, u)), fields = {}; let most = 0;
         for (let i = 0; i < u.length; i += 3) most = Math.max(most, Math.hypot(u[i], u[i + 1], u[i + 2]));
         const give = [0, 1, 2].map((a) => load.pulled.reduce((t, i) => t + u[3 * i + a], 0) / load.pulled.length / most); // how far the loaded spot moves, next to the spot that moves most
         for (const way in holds) { fields[way] = picture(m, u, holds[way].near); delete holds[way].near; }
