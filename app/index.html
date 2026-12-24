@@ -4,26 +4,40 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Which Way Up</title>
-<meta name="claude:search" content="A tool for people who 3D print hooks, brackets and handles. Pick a part, say which way it gets pulled, choose how to lay it on the printer, then pull until it snaps to see which way up holds the most. Yellow workshop look with a blue 3D part.">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500&family=Barlow+Semi+Condensed:wght@600&display=swap">
+<meta name="claude:search" content="A tool for people who 3D print hooks, brackets and handles. Pick a part or open your own STL file, say which way it gets pulled, lay it on the printer, then pull until it snaps to see which way up holds the most. Set in a 3D workshop with a yellow pegboard and a working printer.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Big+Shoulders+Display:wght@700;800&display=swap">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
-<main id="app" data-step="part">
-  <section id="stage" aria-label="3D view of the part">
-    <canvas id="view" tabindex="0" role="img" aria-label="The part in 3D. Drag, or use the left and right arrow keys, to look around it."></canvas>
-    <p id="load" aria-hidden="true" hidden></p>
-    <p id="problem" hidden>This page draws in 3D, and this browser has 3D graphics turned off. Try another browser.</p>
+<main id="app" data-step="home">
+  <canvas id="view" tabindex="0" role="img" aria-label="The workshop in 3D. Drag, or use the arrow keys, to look around."></canvas>
+  <p id="problem" hidden>This page draws in 3D, and this browser has 3D graphics turned off. Try another browser.</p>
+
+  <section id="home">
+    <header>
+      <h1 tabindex="-1">Which way up should you print it?</h1>
+      <p>3D prints split between their layers. Pick a part to find the way up that holds the most.</p>
+    </header>
+    <div id="hung"></div>
+    <div id="own">
+      <button type="button" class="main" id="open">Open your own STL file</button>
+      <input type="file" id="file" accept=".stl,model/stl" hidden aria-label="STL file">
+      <p id="trouble" role="alert"></p>
+    </div>
   </section>
-  <section id="panel">
+
+  <section id="card" hidden>
     <button id="back" type="button">Back</button>
-    <div id="words" aria-live="polite"><h1 id="title" tabindex="-1">Which way up should you print it?</h1><p id="text">3D prints split between their layers. Pick a part to see which way up holds the most weight.</p></div>
-    <div id="body"><p>Drawing the parts…</p></div>
-    <button id="next" type="button" hidden></button>
+    <div id="words" aria-live="polite"><h2 id="title" tabindex="-1"></h2><p id="text"></p></div>
+    <p id="weight" aria-hidden="true" hidden></p>
+    <div id="body"></div>
+    <button id="next" type="button" class="main" hidden></button>
   </section>
 </main>
 <script src="three.min.js"></script>
-<script src="results.js"></script>
+<script src="stl.js"></script>
+<script src="mesh.js"></script>
+<script src="parts.js"></script>
 <script src="scene.js"></script>
 <script src="app.js"></script>
 </body>

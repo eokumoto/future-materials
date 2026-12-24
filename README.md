@@ -1,11 +1,51 @@
 # Which Way Up
 
-3D prints split between their layers. This shows people who print hooks, brackets and handles which way to lay a part on the printer so it holds the most weight. Made for the Future Materials hackathon.
+A 3D print is a stack of layers, and it splits between them. Which Way Up shows people who print hooks, brackets and handles which way to lay a part on the printer so it holds the most weight, before they spend the plastic. Made for the Future Materials hackathon.
 
-- `app/`: the page. Open `app/index.html`
-- `solver/`: works out the stress in each part. From that folder, `node run.js 1.25 results.js` makes a new results file
-- `tests/`: browser checks. They need Playwright, and its path in each file has to match your computer
+Pick a part off the wall or open your own STL file, choose where it gets pulled, choose which way up to print it, and watch it break. Then compare all three ways up, with the grams of plastic and support each one takes.
 
-It covers built-in parts only, assumes solid PLA, and hasn't been checked against a real print. The order of the positions is more reliable than the exact weights.
+## Run it
 
-3D drawing uses three.js (MIT license). Made with help from Claude.
+The page is plain HTML, CSS and JavaScript with nothing to install or build:
+
+    cd app
+    python3 -m http.server 8123
+
+Then open http://localhost:8123. Your STL file stays in your browser.
+
+## How the numbers are worked out
+
+`app/engine.js` runs in the browser. It cuts the part into about 6,000 small cubes and solves how the whole part bends under a 1 kg pull (finite element method, 8-node bricks, conjugate gradients). For each way up it finds how hard the pull tears layers apart and how hard it pulls along them, then scales the weight up until one of them reaches the plastic's limit.
+
+The limits are for Prusament PLA, from its [datasheet](https://www.matterhackers.com/r/xFvGl8): 51 MPa within a layer, 17 MPa between layers.
+
+Check the solver against textbook beams, and print what each built-in part holds:
+
+    node solver/check.js
+    node solver/parts.js
+
+Sag comes out within 6.4% of the textbook answer and bending stress within 4.7%.
+
+## Browser checks
+
+They need [Playwright](https://playwright.dev) and the page served as above:
+
+    node tests/every-way.js hook bracket handle rack keys
+    node tests/own-file.js
+
+## What it can't tell you
+
+- No real print has been tested against it yet.
+- It assumes solid PLA. A part with sparse infill holds less.
+- It leaves out heat, slow sagging over months, knocks and screws pulling out of the wall.
+- The exact kilograms change with the size of the cubes, most of all at sharp inside corners. On the wall bracket the weakest position moved between 24 and 35 kg from 5,000 to 14,000 cubes, while the best position stayed the best. Trust the order more than the number, and stay well under it.
+
+## Files
+
+- `app/`: the page. `engine.js` solver, `parts.js` built-in parts, `stl.js` file reader, `mesh.js` and `scene.js` 3D view, `app.js` steps
+- `solver/`: checks for the solver
+- `tests/`: browser checks
+
+## Credits
+
+3D drawing uses [three.js](https://threejs.org) (MIT license). Fonts are Barlow and Big Shoulders Display from Google Fonts (SIL Open Font License). Made with help from Claude, an AI. No AI runs in the app itself.
