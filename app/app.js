@@ -3,7 +3,7 @@
   const PULLS = { down: 'Down', out: 'Straight out', side: 'Sideways' }, pulls = (p) => p.pulls || PULLS;
   const OWN = { name: 'Your part', ways: { back: 'Held side down', side: 'On its side', stand: 'Standing up' } };
   const LOADS = { scale: ['Pull until it snaps', 'Pulling…', ''], shelf: ['Add weight until it snaps', 'Adding weight…', ' The weight is spread evenly along the shelf.'], tools: ['Add tools until it snaps', 'Adding tools…', ' The weight is spread evenly along the peg.'] };
-  const CLOSE = 0.9; // within 10% counts as equally strong: the estimate isn't finer than that
+  const CLOSE = 0.9, STURDY = 40; // within 10% counts as equally strong: the estimate isn't finer than that
   const s = { step: 'home', part: null, pull: 'down', way: 'back' };
   let view, run = 0, raw = null, own = null, known = {}, pictures = {}, waiting = null;
 
@@ -112,7 +112,8 @@
       const b = best(), h = holds(), top = Math.max(...Object.values(h).map((x) => x.kg)), names = ways(), g = support(b); view.onBench(b, plan(b));
       const rows = Object.keys(names).sort((x, y) => (y === b) - (x === b) || h[y].kg - h[x].kg), tie = rows.find((w) => w !== b && h[w].kg >= top * CLOSE);
       const more = tie && g - support(tie) > 0.2 ? ` ${names[tie]} holds almost as much and needs less.` : '';
-      say(`Print it ${low(names[b])}.`, (g > 0.05 ? `It needs ${grams(g)} of support plastic.` : 'It needs no support plastic.') + more,
+      const least = Math.min(...Object.values(h).map((x) => x.kg)), any = s.part === 'own' && least >= STURDY ? ' For light things, any way up is fine.' : '';
+      say(`Print it ${low(names[b])}.`, (g > 0.05 ? `It needs ${grams(g)} of support plastic.` : 'It needs no support plastic.') + (any || more),
         `<p>Pick one to watch it snap.</p><ul class="bars">${rows.map((w) => `<li class="${w === b ? 'best' : ''}"><button type="button" data-way="${w}" aria-pressed="false"><img src="${pictures[w]}" width="62" height="48" alt=""><span><div><span>${names[w]}${w === s.way ? ' (yours)' : ''}</span><span>${kg(h[w].kg)} kg</span></div><i style="width:${100 * h[w].kg / top}%"></i></span></button></li>`).join('')}</ul>
         <details><summary>How this was worked out</summary><p>Your device cut the part into ${known.about.cubes.toLocaleString('en-US')} small cubes and worked out the stress in each one. The part breaks when that passes 51 MPa within a layer, or 17 MPa between layers. Both numbers come from the <a href="https://www.matterhackers.com/r/xFvGl8">Prusament PLA datasheet</a>. ${loading()[2].trim()}${loading()[2] ? ' ' : ''}The bending on screen is exaggerated.</p><p>This assumes solid PLA and a slow, steady load. A real print can snap sooner, so don't trust it with anything that could hurt someone.</p></details>`, 'Pick another part');
       const buttons = [...$('body').querySelectorAll('[data-way]')], show = (e, v) => { e.querySelector('div span + span').textContent = `${kg(v)} kg`; e.querySelector('i').style.width = `${100 * v / top}%`; };
