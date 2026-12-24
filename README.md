@@ -4,7 +4,7 @@ A 3D print is a stack of layers, and it splits between them. Which Way Up? shows
 
 Try it: https://which-way-up.vercel.app
 
-Pick a part off the wall, choose which way up to print it, and load it until it breaks: weights on a shelf, tools on a peg, a pull on a hook. Or open your own STL file and choose where it gets pulled. Then compare all three ways up, with the grams of plastic and support each one takes.
+Pick a part off the wall, choose which way up to print it, and load it until it breaks: weights on a shelf, tools on a peg, a pull on a hook. Or open your own STL file, say if it goes on a wall or a table, and tap where the weight goes: weights on top, or a scale that pulls. Then compare all three ways up, with the grams of plastic and support each one takes.
 
 ## Run it
 
@@ -41,6 +41,9 @@ They need [Playwright](https://playwright.dev) and the page served as above:
 
 - No real print has been tested against it yet.
 - It assumes solid PLA. A part with sparse infill holds less.
+- Weights on your own part count as crushing it at 51 MPa. The datasheet has no number for squashing, so that one is a careful guess.
+- A part on a table is treated as stuck down, so it can't tip over, and thin legs can't buckle.
+- Loading stops at 500 kg.
 - It leaves out heat, slow sagging over months, knocks and screws pulling out of the wall.
 - The exact kilograms change with the size of the cubes, most of all at sharp inside corners. On the wall bracket the weakest position moved between 72 and 102 kg from 5,000 to 14,000 cubes, while the best position stayed the best. Trust the order more than the number, and stay well under it.
 

@@ -59,3 +59,30 @@ MESH.grip = (tris, mid, dir) => {
   const middle = [...mid]; for (const a of [d, other]) middle[a] += (size[a][1] - size[a][0]) / 2; middle[d] += dir[d] * (0.87 * r - thick / 2 - 0.2);
   return { middle, r, along };
 };
+
+// Where a round weight sits: on the spot itself if that faces up, or else on top of the part right above it. `up` is the axis that points up.
+// Its radius is as big as fits without running into the part or the wall.
+MESH.seat = (tris, at, normal, up, onWall) => {
+  const [b, c] = [0, 1, 2].filter((a) => a !== up), top = [...at], half = [b, c].map((a) => { let lo = Infinity, hi = -Infinity; for (let i = a; i < tris.length; i += 3) { lo = Math.min(lo, tris[i]); hi = Math.max(hi, tris[i]); } return (hi - lo) / 2; });
+  if (normal[up] < 0.5) {
+    top[b] -= normal[b] * 0.6; top[c] -= normal[c] * 0.6; const y = top[b] + 0.0131, z = top[c] + 0.0173;
+    for (let i = 0; i < tris.length; i += 9) {
+      const p = [0, 3, 6].map((k) => [tris[i + k + b] - y, tris[i + k + c] - z]), w = [0, 1, 2].map((k) => { const m = p[(k + 1) % 3], n = p[(k + 2) % 3]; return m[0] * n[1] - m[1] * n[0]; }), sum = w[0] + w[1] + w[2];
+      if (sum && !w.some((v) => v / sum < 0)) top[up] = Math.max(top[up], (w[0] * tris[i + up] + w[1] * tris[i + 3 + up] + w[2] * tris[i + 6 + up]) / sum);
+    }
+  }
+  let r = Math.min(34, 0.8 * Math.max(...half)); if (onWall) r = Math.min(r, top[2]); const fine = MESH.split(tris, 4);
+  for (let i = 0; i < fine.length; i += 3) if (fine[i + up] > top[up] + 1.5) r = Math.min(r, Math.hypot(fine[i + b] - top[b], fine[i + c] - top[c]) - 1);
+  return r < 4 ? null : { at: top, r, axis: up }; // null: too steep, or no room
+};
+
+// The nearest spot to `at` that faces up and has room for a weight, for when the part is too steep where it was tapped. Null if there isn't one.
+MESH.ledge = (tris, at, up, onWall) => {
+  const t = MESH.split(tris, 6), found = [], normal = [0, 0, 0]; normal[up] = 1;
+  for (let i = 0; i < t.length; i += 9) {
+    const a = [0, 1, 2].map((k) => t[i + 3 + k] - t[i + k]), b = [0, 1, 2].map((k) => t[i + 6 + k] - t[i + k]), n = [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]], size = Math.hypot(...n);
+    if (size > 0.1 && n[up] / size > 0.95) { const p = [0, 1, 2].map((k) => (t[i + k] + t[i + 3 + k] + t[i + 6 + k]) / 3); found.push([Math.hypot(...p.map((v, k) => v - at[k])), p]); }
+  }
+  for (const [, p] of found.sort((a, b) => a[0] - b[0]).slice(0, 30)) { const s = MESH.seat(tris, p, normal, up, onWall); if (s) return s; }
+  return null;
+};

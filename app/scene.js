@@ -1,6 +1,6 @@
 // The workshop: a pegboard wall with the parts on it, and a bench with a printer.
 const AXES = { side: [1, 0, 0], stand: [0, 1, 0], back: [0, 0, 1] };
-const PULL_DIR = { down: [0, -1, 0], hang: [0, -1, 0], out: [0, 0, 1], side: [1, 0, 0] };
+const PULL_DIR = { top: [0, -1, 0], down: [0, -1, 0], hang: [0, -1, 0], out: [0, 0, 1], side: [1, 0, 0] };
 const COLOURS = { board: '#e9a820', bench: '#c9955a', plastic: 0x1d4ed8, broken: 0xe2331f, metal: 0xb9bdc4, dark: 0x23252b };
 
 function makeScene(canvas) {
@@ -37,10 +37,12 @@ function makeScene(canvas) {
   }));
   board.receiveShadow = true; scene.add(board);
 
-  const holder = new T.Group(); scene.add(holder);
+  // Everything in `lab` has the held side at z = 0. For a part that stands on a table, the whole lab is tipped so that z points up.
+  const lab = new T.Group(), holder = new T.Group(); scene.add(lab); lab.add(holder); let table = false; const TIPPED = new T.Quaternion().setFromAxisAngle(new T.Vector3(1, 0, 0), -Math.PI / 2);
+  const upright = (x, y, z) => (table ? new T.Vector3(x, -z, y) : new T.Vector3(x, y, z)), upAxis = () => (table ? 2 : 1); // a direction in the room, as the lab sees it
 
   // Printer and bench. The top of the print plate is y = 0.
-  const bench = new T.Group(), bed = new T.Group(), gantry = new T.Group(), head = new T.Group(); scene.add(bench); bench.add(bed, gantry); gantry.add(head);
+  let desk; const bench = new T.Group(), bed = new T.Group(), gantry = new T.Group(), head = new T.Group(); scene.add(bench); bench.add(bed, gantry); gantry.add(head);
   {
     const metal = standard(COLOURS.metal, 0.32, 0.9), dark = standard(COLOURS.dark, 0.5, 0.1), brass = standard(0xd8a441, 0.25, 1), red = standard(0xd0391f, 0.45);
     const wood = standard(0xffffff, 0.75, 0, { map: paint(1024, 512, (c, w, h) => {
@@ -48,7 +50,7 @@ function makeScene(canvas) {
       for (let i = 0; i < 420; i++) { const y = rnd() * h, a = 2 + rnd() * 9; c.strokeStyle = `rgba(${rnd() > 0.4 ? '95,52,18' : '240,200,140'},${0.05 + rnd() * 0.13})`; c.lineWidth = 0.6 + rnd() * 2; c.beginPath(); c.moveTo(0, y); for (let x = 0; x <= w; x += 64) c.lineTo(x, y + Math.sin(x / w * 6.283 + i) * a); c.stroke(); }
       c.fillStyle = 'rgba(60,30,8,.55)'; for (const y of [0, h / 2]) c.fillRect(0, y, w, 3);
     }, [3, 3]) });
-    add(bench, new T.BoxGeometry(1700, 30, 560), wood, 0, -61, 60, false);
+    add(bench, new T.BoxGeometry(1700, 30, 560), wood, 0, -61, 60, false); desk = add(scene, new T.BoxGeometry(3400, 30, 1700), wood, 0, -15, 300, false); desk.visible = false;
     add(bench, block(250, 26, 250, 6), dark, 0, -32, 0);
     for (const x of [-60, 60]) add(bench, new T.CylinderGeometry(4, 4, 330, 16).rotateX(Math.PI / 2), metal, x, -14, 0);
     const gold = standard(0xffffff, 0.4, 0.35, { map: paint(512, 512, (c, w) => {
@@ -114,7 +116,7 @@ function makeScene(canvas) {
   function putScrews(to, list = []) { for (const [x, y, z] of list) { const s = add(to, screwHead, screwMat, x, y, z); add(s, new T.BoxGeometry(4.2, 0.9, 0.5), slotMat, 0, 0, 1.5, false).rotation.z = 0.6; add(s, new T.BoxGeometry(0.9, 4.2, 0.5), slotMat, 0, 0, 1.5, false).rotation.z = 0.6; } }
 
   // The luggage scale that does the pulling. Its own -y points the way it pulls.
-  const scale = new T.Group(), ring = new T.Group(); scene.add(scale); let eyelet, screen, writeScreen;
+  const scale = new T.Group(), ring = new T.Group(); lab.add(scale); let eyelet, screen, writeScreen;
   {
     const dark = standard(0x2a2c33, 0.4), web = standard(0xc8361f, 0.8), steel = standard(0xd5d8de, 0.25, 1);
     scale.add(ring); eyelet = add(scale.parent, new T.CylinderGeometry(1.4, 1.4, 11, 16), steel, 0, 0, 0); eyelet.visible = false; add(ring, new T.TorusGeometry(1, 0.13, 14, 48), steel);
@@ -127,7 +129,7 @@ function makeScene(canvas) {
   }
 
   // What rests on a part instead of pulling it: a shelf that fills with iron weights, or wrenches hung on a peg. They arrive one by one.
-  const gear = { shelf: new T.Group(), tools: new T.Group() }; scene.add(gear.shelf, gear.tools);
+  const gear = { shelf: new T.Group(), tools: new T.Group(), weight: new T.Group() }; lab.add(gear.shelf, gear.tools, gear.weight);
   {
     const iron = standard(0x2f3138, 0.45, 0.5), hub = standard(0xb9bdc4, 0.3, 0.9), steel = standard(0xc3c7ce, 0.28, 0.9), grip = standard(0xc8361f, 0.6);
     const item = (to, arrive) => { const g = new T.Group(); g.userData = { arrive, t: 0 }; to.add(g); return g; };
@@ -136,6 +138,10 @@ function makeScene(canvas) {
       const g = item(gear.shelf, (i + 0.3) / 6), r = 34 - i * 1.5; g.position.set([0, 1.5, -1, 1, -1.5, 0.5][i], 8 + i * 11, 44 + [0, -1, 1, 0.5, -1, 0][i]);
       add(g, new T.LatheGeometry([[0, 0], [r - 1.5, 0], [r, 1.5], [r, 9], [r - 1.5, 10.5], [r - 7, 10.5], [r - 8, 9], [9, 9], [8, 10.5], [0, 10.5]].map(([a, b]) => new T.Vector2(a, b)), 48), iron);
       if (i === 5) add(g, new T.CylinderGeometry(5, 6, 9, 24), hub, 0, 14, 0);
+    }
+    for (let i = 0; i < 6; i++) { // iron plates for a part of your own, 34 mm in radius before they're scaled to fit
+      const g = item(gear.weight, (i + 0.3) / 6), r = 34 - i * 1.5; g.position.set([0, 0.8, -0.6, 0.7, -0.8, 0][i], i * 11, 0);
+      add(g, new T.LatheGeometry([[0, 0], [r - 1.5, 0], [r, 1.5], [r, 9], [r - 1.5, 10.5], [r - 7, 10.5], [r - 8, 9], [9, 9], [8, 10.5], [0, 10.5]].map(([a, b]) => new T.Vector2(a, b)), 48), iron); if (i === 5) add(g, new T.CylinderGeometry(5, 6, 9, 24), hub, 0, 14, 0);
     }
     const wrench = (len) => { // a ring at the top to hang by and an open jaw at the bottom
       const s = new T.Shape(), w = 4.2, R = 11; s.absarc(0, 0, R, -Math.PI / 2 + Math.asin(w / R), 1.5 * Math.PI - Math.asin(w / R), false);
@@ -149,25 +155,31 @@ function makeScene(canvas) {
   let preview = 0; // how full to show it before the test starts
   const using = () => gear[spec?.load];
   function placeGear(dt) {
-    const g = using(); if (!g) return; const lean = load * bendMost / Math.max(20, size.max.z);
+    const g = using(); if (!g) return; const own = spec.load === 'weight', fit = own ? spec.weight.r / 34 : 1, ground = own && table ? -spec.weight.at[2] / fit : -Infinity;
+    if (own) { g.scale.setScalar(fit); g.quaternion.setFromAxisAngle(new T.Vector3(1, 0, 0), table ? Math.PI / 2 : 0); if (!broke) g.position.copy(V(spec.weight.at)).addScaledVector(V(give), load * bendMost); }
+    const lean = load * bendMost / Math.max(20, size.max.z);
     for (const c of g.children) {
-      const d = c.userData; if (d.v) { d.v.y -= 620 * dt; c.position.addScaledVector(d.v, dt); c.rotation.x += d.w.x * dt; c.rotation.z += d.w.z * dt; if (c.position.y > -500) dirty = true; else c.visible = false; continue; }
-      c.visible = Math.max(load, preview) >= d.arrive; if (!c.visible) { d.t = 0; continue; } d.t = calm.matches ? 1 : Math.min(1, d.t + dt / 0.22); if (d.t < 1) dirty = true;
+      const d = c.userData; if (d.v) { d.v.y -= 620 * dt; c.position.addScaledVector(d.v, dt); c.rotation.x += d.w.x * dt; c.rotation.z += d.w.z * dt; const floor = ground + d.home.p.y; if (c.position.y < floor) { c.position.y = floor; c.rotation.copy(d.home.r); d.v.set(0, 0, 0); d.w.set(0, 0, 0); continue; } if (c.position.y > -500) dirty = true; else c.visible = false; continue; }
+      c.visible = Math.max(filled, preview) >= d.arrive; if (!c.visible) { d.t = 0; continue; } d.t = calm.matches ? 1 : Math.min(1, d.t + dt / 0.22); if (d.t < 1) dirty = true;
       const away = (1 - d.t) ** 2; c.position.copy(d.home.p); c.rotation.copy(d.home.r);
-      if (spec.load === 'shelf') { c.position.y += away * 60; c.position.applyAxisAngle(new T.Vector3(1, 0, 0), lean); c.rotation.x += lean; } else { c.position.z += away * 70; c.position.y -= lean * c.position.z; }
+      if (own) c.position.y += away * 60; else if (spec.load === 'shelf') { c.position.y += away * 60; c.position.applyAxisAngle(new T.Vector3(1, 0, 0), lean); c.rotation.x += lean; } else { c.position.z += away * 70; c.position.y -= lean * c.position.z; }
     }
   }
-  const dropGear = () => { for (const c of using()?.children || []) { if (calm.matches) { c.visible = false; continue; } c.userData.v = new T.Vector3((rnd() - 0.5) * 70, 10 + rnd() * 30, 40 + rnd() * 70); c.userData.w = new T.Vector3(1 + rnd() * 3, 0, (rnd() - 0.5) * 4); } };
+  const dropGear = () => { for (const c of using()?.children || []) { if (calm.matches) { c.visible = false; continue; } c.userData.v = new T.Vector3((rnd() - 0.5) * 70, 10 + rnd() * 30, 40 + rnd() * 70); c.userData.w = new T.Vector3(1 + rnd() * 3, 0, (rnd() - 0.5) * 4);
+    if (spec.load === 'weight' && table) { // slide off the front and land on the table, clear of the part
+      const { at, r } = spec.weight, k = r / 34, v = c.userData.v, h = at[2] / k; v.x *= 0.3; v.z = ((at[1] - size.min.y) / k + 42) / ((v.y + Math.sqrt(v.y ** 2 + 1240 * h)) / 620) * (1 + rnd() * 0.1); c.userData.w.set(0.6, 0, 0);
+    } } };
 
-  const chips = new T.InstancedMesh(new T.TetrahedronGeometry(1.5), plain, 22); chips.count = 0; chips.castShadow = true; chips.frustumCulled = false; scene.add(chips); let flying = [];
+  const chips = new T.InstancedMesh(new T.TetrahedronGeometry(1.5), plain, 22); chips.count = 0; chips.castShadow = true; chips.frustumCulled = false; lab.add(chips); let flying = [];
   const target = new T.Mesh(new T.TorusGeometry(5, 0.9, 10, 40), new T.MeshBasicMaterial({ color: COLOURS.broken })); target.visible = false; holder.add(target);
 
   // Parts hanging on the board for the first screen.
   const shelf = new T.Group(), hung = {}; scene.add(shelf);
   for (const [id, p] of Object.entries(PARTS)) { const g = new T.Group(); add(g, MESH.geometry(p.make()), plain); putScrews(g, p.screws); shelf.add(g); hung[id] = g; }
 
-  let mode = 'home', id = null, inHand = null, size = new T.Box3(), pull = 'down', spec = null, room = { x: 0, y: 0, w: 1, h: 1 }, dirty = true, still = false;
-  let spin = 0, tilt = 0, broke = 0, breakBy = new T.Vector3(), print = 1, tall = 0, wide = 0, shake = 0, wasBad = 0, load = 0, bendMost = 0;
+  let mode = 'home', id = null, size = new T.Box3(), pull = 'down', spec = null, room = { x: 0, y: 0, w: 1, h: 1 }, dirty = true, still = false;
+  let spin = 0, tilt = 0, broke = 0, breakBy = new T.Vector3(), print = 1, tall = 0, wide = 0, shake = 0, wasBad = 0, load = 0, filled = 0, bendMost = 0, give = [0, 0, 0];
+  const towards = () => (table && pull === 'top' ? [0, 0, -1] : PULL_DIR[pull]);
   const look = new T.Vector3(), eye = new T.Vector3(), wantLook = new T.Vector3(), wantEye = new T.Vector3(), turn = new T.Quaternion();
   const setLocal = (hold) => { // tell both sets of planes which box of the part is coming off
     const a = hold.axis, s = hold.side, d = new T.Vector3().setComponent(a, s);
@@ -177,17 +189,17 @@ function makeScene(canvas) {
     const o = [0, 1, 2].filter((k) => k !== a), w = o.map((k) => hold.box[1][k] - hold.box[0][k]), m = [0, 0, 0]; m[a] = hold.at[a]; for (const k of o) m[k] = (hold.box[0][k] + hold.box[1][k]) / 2;
     for (const k in caps) { caps[k].position.set(...m); caps[k].rotation.set(a === 1 ? Math.PI / 2 : 0, a === 0 ? Math.PI / 2 : 0, 0); caps[k].scale.set(a === 0 ? w[1] : w[0], a === 1 ? w[1] : a === 0 ? w[0] : w[1], 1); }
   };
-  const mend = () => { broke = 0; whole.visible = true; pieces.visible = false; loose.position.set(0, 0, 0); loose.rotation.set(0, 0, 0); chips.count = 0; flying = []; u.uBend.value = 0; u.uHeat.value = 0; load = 0; for (const k in gear) for (const c of gear[k].children) { c.userData.t = 0; c.userData.v = null; } };
+  const mend = () => { broke = 0; whole.visible = true; pieces.visible = false; loose.position.set(0, 0, 0); loose.rotation.set(0, 0, 0); chips.count = 0; flying = []; u.uBend.value = 0; u.uHeat.value = 0; load = filled = 0; for (const k in gear) for (const c of gear[k].children) { c.userData.t = 0; c.userData.v = null; } };
 
   // Round the bar if a ring fits there. If not, the ring hangs off a small steel peg on the surface.
   function takeHold(tris) {
-    const d = PULL_DIR[pull], g = MESH.grip(tris, spec.mid, d); if (g) { spec.grip = g; return; }
+    const d = towards(), g = MESH.grip(tris, spec.mid, d); if (g) { spec.grip = g; return; }
     const n = V(spec.out || [0, 0, 1]), r = 9, m = V(spec.at).addScaledVector(n, 7).addScaledVector(V(d), 0.87 * r - 1.5);
     eyelet.quaternion.setFromUnitVectors(new T.Vector3(0, 1, 0), n);
     const along = [0, 1, 2].filter((a) => !d[a]).sort((a, b) => Math.abs(n.getComponent(b)) - Math.abs(n.getComponent(a)))[0]; spec.grip = { middle: m.toArray(), r, along, peg: V(spec.at).addScaledVector(n, 5).sub(m) };
   }
   function placeScale() {
-    const d = V(PULL_DIR[pull]), y = d.clone().negate(), z = pull === 'out' ? new T.Vector3(0, 1, 0) : new T.Vector3(0, 0, 1), x = y.clone().cross(z), { r, middle, along } = spec.grip;
+    const d = V(towards()), y = d.clone().negate(), z = table ? new T.Vector3(0, -1, 0) : pull === 'out' ? new T.Vector3(0, 1, 0) : new T.Vector3(0, 0, 1), x = y.clone().cross(z), { r, middle, along } = spec.grip;
     scale.quaternion.setFromRotationMatrix(new T.Matrix4().makeBasis(x, y, z)); ring.scale.setScalar(r); ring.position.y = 0; ring.rotation.y = Math.abs(z.getComponent(along)) > 0.5 ? 0 : Math.PI / 2;
     const p = V(middle); if (broke) p.sub(V(spec.at)).applyEuler(loose.rotation).add(V(spec.at)).add(loose.position); else p.addScaledVector(d, load * bendMost);
     scale.position.copy(p).addScaledVector(d, r * 0.0); scale.children.forEach((c) => { if (c !== ring) { if (c.userData.y === undefined) c.userData.y = c.position.y; c.position.y = c.userData.y - r + 1; } });
@@ -208,7 +220,7 @@ function makeScene(canvas) {
       spin = Math.max(-end(W - mid) - from, Math.min(Math.max(0, end(mid) - from), spin)); return from + spin;
     };
     if (mode === 'wall') { // the part and the scale pulling on it
-      const b = size.clone(); if (scale.visible) b.expandByPoint(V(spec.grip.middle).addScaledVector(V(PULL_DIR[pull]), 98 + spec.grip.r)); if (spec.load === 'shelf') b.expandByPoint(V([76, 78, 96])).expandByPoint(V([-76, 0, 0])); if (spec.load === 'tools') b.expandByPoint(V([0, -100, 40])); b.getCenter(wantLook); r = b.getSize(s).length() / 2 + 6; az = around(0.74); el = (spec.load === 'shelf' ? 0.06 : 0.26) + tilt; }
+      const b = size.clone(); if (scale.visible) b.expandByPoint(V(spec.grip.middle).addScaledVector(V(towards()), 98 + spec.grip.r)); if (spec.load === 'shelf') b.expandByPoint(V([76, 78, 96])).expandByPoint(V([-76, 0, 0])); if (spec.load === 'tools') b.expandByPoint(V([0, -100, 40])); if (spec.weight && using()) { const { at, r: w } = spec.weight; for (const t of [-1, 1]) b.expandByPoint(V(at).add(upright(t * w, t > 0 ? 2.4 * w : 0, t * w))); } b.getCenter(wantLook).applyQuaternion(lab.quaternion); r = b.getSize(s).length() / 2 + 6; az = around(table ? 0.5 : 0.74); el = (spec.load === 'shelf' ? 0.06 : 0.26) + tilt; }
     else if (mode === 'hand') { wantLook.set(0, 0, 0); r = s.length() / 2 + 8; az = 0.0; el = 0.0; }
     else { wantLook.set(0, tall * 0.46 + 4, 0); r = Math.max(66, tall * 0.62 + 18, wide * 0.6 + 14); az = around(0.5); el = 0.34 + tilt; }
     put(r / (fov * Math.min(room.w, room.h * 1.02) / H), az, el);
@@ -234,12 +246,12 @@ function makeScene(canvas) {
     if (load > 0 && !broke) dirty = true;
     if (broke > 0) {
       const wasAt = broke; broke = Math.min(1, broke + dt / 0.5); const k = 1 + 1.6 * (broke - 1) ** 3 + 0.6 * (broke - 1) ** 2; // overshoots, then settles
-      loose.position.copy(breakBy).multiplyScalar(17 * k); loose.rotation.set(pull === 'down' || pull === 'hang' ? 0.2 * k : 0, pull === 'side' ? 0.2 * k : 0, 0);
+      const tip = table && pull === 'top'; loose.position.copy(breakBy).multiplyScalar((tip ? 24 : 17) * k); loose.rotation.set(pull === 'down' || pull === 'hang' || pull === 'top' ? (tip ? 0.3 : 0.2) * k : 0, pull === 'side' ? 0.2 * k : 0, 0);
       const pivot = V(spec.at); loose.position.add(pivot).sub(pivot.clone().applyEuler(loose.rotation)); if (wasAt < 1) dirty = true;
     }
     if (flying.length) {
-      const m = new T.Matrix4(), q = new T.Quaternion(); flying.forEach((f, i) => { f.v.y -= 420 * dt; f.p.addScaledVector(f.v, dt); f.a += dt * 9; q.setFromAxisAngle(f.v.clone().normalize(), f.a); chips.setMatrixAt(i, m.compose(f.p, q, V([f.s, f.s, f.s]))); }); chips.instanceMatrix.needsUpdate = true;
-      if (flying.every((f) => f.p.y < -400)) { flying = []; chips.count = 0; } dirty = true;
+      const m = new T.Matrix4(), q = new T.Quaternion(); flying.forEach((f, i) => { f.v.addScaledVector(upright(0, 1, 0), -420 * dt); f.p.addScaledVector(f.v, dt); f.a += dt * 9; q.setFromAxisAngle(f.v.clone().normalize(), f.a); chips.setMatrixAt(i, m.compose(f.p, q, V([f.s, f.s, f.s]))); }); chips.instanceMatrix.needsUpdate = true;
+      if (flying.every((f) => f.p.getComponent(upAxis()) < -400)) { flying = []; chips.count = 0; } dirty = true;
     }
     shake = Math.max(0, shake - dt * 2.6); if (shake) dirty = true;
     if (mode === 'wall') placeGear(dt);
@@ -259,9 +271,9 @@ function makeScene(canvas) {
   new ResizeObserver(() => { dirty = still = true; }).observe(canvas);
 
   const show = (m) => {
-    const fresh = mode !== m; mode = m; if (fresh) spin = tilt = 0; dirty = true;
+    const fresh = mode !== m; mode = m; table = m === 'wall' && !!spec?.table; if (table) lab.quaternion.copy(TIPPED); else lab.quaternion.identity(); desk.visible = table; if (fresh) spin = tilt = 0; dirty = true;
     shelf.visible = m === 'home'; holder.visible = m !== 'home'; bench.visible = m === 'bench'; scale.visible = m === 'wall' && !!spec?.ready && !using(); for (const k in gear) gear[k].visible = m === 'wall' && !!spec?.ready && spec.load === k; screws.visible = m === 'wall'; props.visible = m === 'bench'; target.visible = false;
-    board.position.z = m === 'bench' ? -230 : m === 'hand' ? -260 : 0; if (m !== 'bench') { holder.position.set(0, 0, 0); holder.quaternion.identity(); }
+    board.position.z = m === 'bench' ? -230 : table ? -Math.max(230, size.max.y + 60) : m === 'hand' ? -260 : 0; if (m !== 'bench') { holder.position.set(0, 0, 0); holder.quaternion.identity(); }
     return fresh;
   };
   const jump = () => { still = true; }, arrive = () => { still = calm.matches ? true : 'near'; }; // cut to a new view, then settle in from a little further back
@@ -308,24 +320,25 @@ function makeScene(canvas) {
       return out;
     },
     home() { show('home'); onTap = null; jump(); },
-    // A part on the wall. `next` is { at, mid, out, screws, load, ready }.
+    // A part on the wall, or on the table. `next` is { at, mid, out, screws, load, weight, table, ready }.
     load(key, tris, next) {
       spec = next; spec.tris = tris; if (key !== id) { id = key; shape?.dispose(); shape = MESH.geometry(tris); bare.forEach((m) => { m.geometry = shape; }); size.copy(shape.boundingBox); }
       screws.clear(); putScrews(screws, next.screws); mend(); dirty = true;
     },
-    hand(fn) { mend(); const fresh = inHand !== id; inHand = id; if (show('hand') || fresh) { holder.quaternion.setFromEuler(new T.Euler(0.5, -0.6, 0)); jump(); } u.uLayers.value = 0; onTap = fn; },
+    hand(fn, below) { mend(); show('hand'); holder.quaternion.setFromEuler(new T.Euler(0.5, -0.6, 0)); if (below) holder.quaternion.setFromEuler(new T.Euler(-0.75, -0.5, 0)).multiply(TIPPED); /* most files have z pointing up, so this shows the underside */ jump(); u.uLayers.value = 0; onTap = fn; },
     aimAt(fn) { mend(); show('wall'); scale.visible = false; u.uLayers.value = 0; onTap = fn; },
-    onWall(dir, way) { mend(); pull = dir; takeHold(spec.tris); preview = way ? 0 : 0.4; if (show('wall')) arrive(); onTap = null; writeScreen('0'); u.uLayers.value = way ? 1 : 0; if (way) u.uAxis.value.set(...AXES[way]); },
+    onWall(dir, way) { mend(); pull = dir; const fresh = show('wall'); takeHold(spec.tris); preview = way ? 0 : 0.4; if (fresh) arrive(); onTap = null; writeScreen('0'); u.uLayers.value = way ? 1 : 0; if (way) u.uAxis.value.set(...AXES[way]); },
     onBench(way, plan) { mend(); if (show('bench')) arrive(); onTap = null; layDown(way, plan); print = calm.matches ? 1 : 0; dirty = true; },
-    field(grid, data, most) {
+    field(grid, data, most, moved = [0, 0, 0]) {
+      give = moved;
       const t = new T.Data3DTexture(data, ...grid.n); t.format = T.RGBAFormat; t.type = T.FloatType; t.minFilter = t.magFilter = canFilter ? T.LinearFilter : T.NearestFilter; t.needsUpdate = true;
       if (u.uField.value !== blank) u.uField.value.dispose(); u.uField.value = t; u.uLo.value.set(...grid.lo); u.uSpan.value.set(...grid.n.map((v) => v * grid.h)); bendMost = size.getSize(new T.Vector3()).length() * 0.075; spec.bend = most ? bendMost / most : 0;
     },
-    strain(k, text) { load = Math.max(0.001, k); u.uBend.value = k * spec.bend; u.uHeat.value = k; writeScreen(text); dirty = true; },
+    strain(k, text, full = k) { load = Math.max(0.001, k); filled = Math.max(0.001, full); u.uBend.value = k * spec.bend; u.uHeat.value = k; writeScreen(text); dirty = true; },
     snap(hold) {
-      setLocal(hold); u.uBend.value = 0; u.uHeat.value = 0.55; whole.visible = false; pieces.visible = true; breakBy.copy(V(PULL_DIR[pull])).multiplyScalar(0.6).add(new T.Vector3().setComponent(hold.axis, hold.side)).normalize(); if (breakBy.y > 0) breakBy.set(0, 0.25, 0.97); // a top that comes off under a load slides forward, it doesn't float up
+      setLocal(hold); u.uBend.value = 0; u.uHeat.value = 0.55; whole.visible = false; pieces.visible = true; breakBy.copy(V(towards())).multiplyScalar(0.6).add(new T.Vector3().setComponent(hold.axis, hold.side)).normalize(); if (table && towards()[2]) breakBy.copy(upright(0.5, 0, 0.87)); else if (breakBy.y > 0) breakBy.set(0, 0.25, 0.97); // a top that comes off under a load slides forward, it doesn't float up
       broke = calm.matches ? 1 : 0.02; if (calm.matches) { dropGear(); dirty = true; return; }
-      dropGear(); shake = 1; flying = Array.from({ length: 22 }, () => ({ p: V(hold.at).add(new T.Vector3(rnd() - 0.5, rnd() - 0.5, rnd() - 0.5).multiplyScalar(9)), v: new T.Vector3((rnd() - 0.5) * 170, rnd() * 130, 30 + rnd() * 150), a: rnd() * 6, s: 0.4 + rnd() })); chips.count = 22; dirty = true;
+      dropGear(); shake = 1; flying = Array.from({ length: 22 }, () => ({ p: V(hold.at).add(new T.Vector3(rnd() - 0.5, rnd() - 0.5, rnd() - 0.5).multiplyScalar(9)), v: upright((rnd() - 0.5) * 170, rnd() * 130, 30 + rnd() * 150), a: rnd() * 6, s: 0.4 + rnd() })); chips.count = 22; dirty = true;
     },
     // Small pictures of the part each way up, for the choices.
     pictures(plans) {

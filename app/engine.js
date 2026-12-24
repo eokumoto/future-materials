@@ -6,7 +6,8 @@
 // 3. A cube fails when the pull across a layer joint beats the joint, or the pull anywhere beats the plastic.
 
 // Printed PLA at 100% infill, Prusament PLA datasheet: 51 MPa within a layer, 17 MPa between layers.
-const PLA = { inLayer: 51, between: 17, stiffness: 2300, poisson: 0.35, density: 1.24e-3 };
+// The datasheet has no number for squashing, so it gets the 51 too. Plastics usually take more squashing than stretching.
+const PLA = { inLayer: 51, between: 17, crush: 51, stiffness: 2300, poisson: 0.35, density: 1.24e-3 };
 const BLUR = 1.6; // mm. Stress is averaged this far around each cube, so one sharp corner doesn't decide the answer
 const SUPPORT_FILL = 0.15; // supports are printed as a sparse lattice
 const GRAVITY = 9.81;
@@ -135,6 +136,13 @@ function rest(m, { from, to }) {
   return { ...m, pulled, spread: true };
 }
 
+// The same part with a round weight sitting on it, { at, r, axis }: `axis` is the one that points up.
+function press(m, { at, r, axis }) {
+  const near = new Uint8Array(m.count), pulled = [], o = [0, 1, 2].filter((a) => a !== axis); for (const c of m.corners) near[c]++;
+  for (let i = 0; i < m.count; i++) if (!m.held[i] && near[i] < 8 && Math.abs(m.spots[3 * i + axis] - at[axis]) < 1.1 * m.h && Math.hypot(m.spots[3 * i + o[0]] - at[o[0]], m.spots[3 * i + o[1]] - at[o[1]]) < r) pulled.push(i);
+  return { ...(pulled.length ? { ...m, pulled } : grab(m, at, r)), spread: true, pressed: axis };
+}
+
 function solve(m, dir) { // corner movements for a 1 kg pull
   const N = 3 * m.count, { K } = cubeStiffness(m.h), E = m.cells.length, c = m.corners, { fill, n } = m.grid;
   const full = Float64Array.from(m.cells, ([i, j, k]) => Math.min(1, fill[i + n[0] * (j + n[1] * k)])), diag = new Float64Array(N);
@@ -228,17 +236,17 @@ function judge(m, raw) { // what each way up holds, where it breaks, and how clo
   for (let e = 0; e < 8 * E; e++) if (isPulled[m.corners[e]]) nearPull[(e / 8) | 0] = 1; // the hand pressing on the surface, not the part failing
   const index = ([i, j, k]) => i + n[0] * (j + n[1] * k);
   for (const [way, axis] of Object.entries(WAYS)) {
-    const near = new Float32Array(E); let worst = { v: 1e-9, e: 0, split: false };
+    const near = new Float32Array(E); let worst = { v: 1e-9, e: 0, split: false, crushed: false };
     for (let e = 0; e < E; e++) {
       const a = s[6 * e], b = s[6 * e + 1], c = s[6 * e + 2], d = s[6 * e + 3], f = s[6 * e + 4], g = s[6 * e + 5];
       const [across, s1, s2] = axis === 0 ? [a, d, g] : axis === 1 ? [b, d, f] : [c, f, g];
-      const joint = Math.hypot(Math.max(0, across), s1, s2) / PLA.between, plastic = mostPull(a, b, c, d, f, g) / PLA.inLayer;
-      near[e] = Math.max(joint, plastic);
-      if (near[e] > worst.v && (m.spread || !nearPull[e]) && fill[index(m.cells[e])] > 0.5) worst = { v: near[e], e, split: joint > plastic };
+      const joint = Math.hypot(Math.max(0, across), s1, s2) / PLA.between, plastic = mostPull(a, b, c, d, f, g) / PLA.inLayer, crush = m.pressed === undefined ? 0 : mostPull(-a, -b, -c, -d, -f, -g) / PLA.crush;
+      near[e] = Math.max(joint, plastic, crush);
+      if (near[e] > worst.v && (m.spread || !nearPull[e]) && fill[index(m.cells[e])] > 0.5) worst = { v: near[e], e, split: joint > plastic && joint > crush, crushed: crush > joint && crush > plastic };
     }
     // Where to draw the break: along the layer, or across the direction the plastic is stretched most.
-    const q = 6 * worst.e, along = worst.split ? axis : [0, 1, 2].reduce((x, y) => (s[q + y] > s[q + x] ? y : x)), at = m.cells[worst.e];
-    out[way] = { kg: 1 / worst.v, split: worst.split, axis: along, ...breakAway(m, along, at), near: near.map((v) => v / worst.v) };
+    const q = 6 * worst.e, along = worst.split ? axis : worst.crushed ? m.pressed : [0, 1, 2].reduce((x, y) => (s[q + y] > s[q + x] ? y : x)), at = m.cells[worst.e];
+    out[way] = { kg: 1 / worst.v, split: worst.split, crushed: worst.crushed, axis: along, ...breakAway(m, along, at), near: near.map((v) => v / worst.v) };
   }
   return out;
 
@@ -287,19 +295,20 @@ function describe(m, tris) {
   return { grams: volumeOf(tris) * PLA.density, ways, thin: whole ? thin / whole : 1, leaky: m.grid.leaky, cubes: m.cells.length, joined: m.pulled.length > 0, grid: { n, lo: m.grid.lo, h: m.h } };
 }
 
-if (typeof module !== 'undefined') module.exports = { PLA, PULLS, WAYS, GRAVITY, volumeOf, boundsOf, setUp, grab, rest, solve, stresses, judge, describe, picture };
+if (typeof module !== 'undefined') module.exports = { PLA, PULLS, WAYS, GRAVITY, volumeOf, boundsOf, setUp, grab, rest, press, solve, stresses, judge, describe, picture };
 else {
   self.onmessage = ({ data }) => {
-    const { job, tris, at, reach, rests, grabs = {}, order } = data;
+    const { job, tris, at, reach, rests, weight, grabs = {}, order } = data;
     try {
       const m = setUp(tris, { at, reach }), about = describe(m, tris);
       self.postMessage({ job, about });
       if (!about.joined) return;
       for (const pull of order) {
-        const load = rests && pull === 'down' ? rest(m, rests) : grabs[pull] ? grab(m, grabs[pull].at, reach) : m, { u } = solve(load, PULLS[pull] || PULLS.down), holds = judge(load, stresses(m, u)), fields = {}; let most = 0;
+        const load = pull === 'top' ? press(m, weight) : rests && pull === 'down' ? rest(m, rests) : grabs[pull] ? grab(m, grabs[pull].at, reach) : m, { u } = solve(load, pull === 'top' ? [0, 1, 2].map((a) => (a === weight.axis ? -1 : 0)) : PULLS[pull] || PULLS.down), holds = judge(load, stresses(m, u)), fields = {}; let most = 0;
         for (let i = 0; i < u.length; i += 3) most = Math.max(most, Math.hypot(u[i], u[i + 1], u[i + 2]));
+        const give = [0, 1, 2].map((a) => load.pulled.reduce((t, i) => t + u[3 * i + a], 0) / load.pulled.length / most); // how far the loaded spot moves, next to the spot that moves most
         for (const way in holds) { fields[way] = picture(m, u, holds[way].near); delete holds[way].near; }
-        self.postMessage({ job, pull, holds, fields, most }, Object.values(fields).map((f) => f.buffer));
+        self.postMessage({ job, pull, holds, fields, most, give }, Object.values(fields).map((f) => f.buffer));
       }
     } catch (e) { self.postMessage({ job, failed: String(e.message || e) }); }
   };
