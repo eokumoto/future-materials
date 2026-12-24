@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <defs><mask id="hook"><path d="M17 12v40M18 42h20q9 0 9-9V24" fill="none" stroke="#fff" stroke-width="14" stroke-linecap="round" stroke-linejoin="round"/></mask></defs>
+  <rect width="64" height="64" rx="13" fill="#f2c230"/>
+  <g mask="url(#hook)"><path fill="#1d4ed8" d="M0 0h64v64H0z"/><path d="M0 16h64M0 27h64M0 38h64M0 49h64" stroke="#bcd0ff" stroke-width="2.6"/></g>
+</svg>

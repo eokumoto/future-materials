@@ -1,10 +1,10 @@
-# Which Way Up
+# Which Way Up?
 
-A 3D print is a stack of layers, and it splits between them. Which Way Up shows people who print hooks, brackets and handles which way to lay a part on the printer so it holds the most weight, before they spend the plastic. Made for the Future Materials hackathon.
+A 3D print is a stack of layers, and it splits between them. Which Way Up? shows people who print hooks, brackets and handles which way to lay a part on the printer so it holds the most weight, before they spend the plastic. Made for the Future Materials hackathon.
 
 Try it: https://which-way-up.vercel.app
 
-Pick a part off the wall or open your own STL file, choose where it gets pulled, choose which way up to print it, and watch it break. Then compare all three ways up, with the grams of plastic and support each one takes.
+Pick a part off the wall, choose which way up to print it, and load it until it breaks: weights on a shelf, tools on a peg, a pull on a hook. Or open your own STL file and choose where it gets pulled. Then compare all three ways up, with the grams of plastic and support each one takes.
 
 ## Run it
 
@@ -17,7 +17,7 @@ Then open http://localhost:8123. Your STL file stays in your browser.
 
 ## How the numbers are worked out
 
-`app/engine.js` runs in the browser. It cuts the part into about 6,000 small cubes and solves how the whole part bends under a 1 kg pull (finite element method, 8-node bricks, conjugate gradients). For each way up it finds how hard the pull tears layers apart and how hard it pulls along them, then scales the weight up until one of them reaches the plastic's limit.
+`app/engine.js` runs in the browser. It cuts the part into about 9,000 small cubes and solves how the whole part bends under a 1 kg load (finite element method, 8-node bricks, conjugate gradients). For each way up it finds how hard the pull tears layers apart and how hard it pulls along them, then scales the weight up until one of them reaches the plastic's limit.
 
 The limits are for Prusament PLA, from its [datasheet](https://www.matterhackers.com/r/xFvGl8): 51 MPa within a layer, 17 MPa between layers.
 
@@ -40,7 +40,7 @@ They need [Playwright](https://playwright.dev) and the page served as above:
 - No real print has been tested against it yet.
 - It assumes solid PLA. A part with sparse infill holds less.
 - It leaves out heat, slow sagging over months, knocks and screws pulling out of the wall.
-- The exact kilograms change with the size of the cubes, most of all at sharp inside corners. On the wall bracket the weakest position moved between 24 and 35 kg from 5,000 to 14,000 cubes, while the best position stayed the best. Trust the order more than the number, and stay well under it.
+- The exact kilograms change with the size of the cubes, most of all at sharp inside corners. On the wall bracket the weakest position moved between 72 and 102 kg from 5,000 to 14,000 cubes, while the best position stayed the best. Trust the order more than the number, and stay well under it.
 
 ## Files
 

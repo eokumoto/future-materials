@@ -2,10 +2,12 @@
   const $ = (id) => document.getElementById(id), app = $('app');
   const PULLS = { down: 'Down', out: 'Straight out', side: 'Sideways' };
   const OWN = { name: 'Your part', ways: { back: 'Held side down', side: 'On its side', stand: 'Standing up' } };
+  const LOADS = { scale: ['Pull until it snaps', 'Pulling…', ''], shelf: ['Add weight until it snaps', 'Adding weight…', ' The weight is spread evenly along the shelf.'], tools: ['Add tools until it snaps', 'Adding tools…', ' The weight is spread evenly along the peg.'] };
   const CLOSE = 0.9; // within 10% counts as equally strong: the estimate isn't finer than that
   const s = { step: 'home', part: null, pull: 'down', way: 'back' };
   let view, run = 0, raw = null, own = null, known = {}, pictures = {}, waiting = null;
 
+  const loading = () => LOADS[spec().load || 'scale'];
   const kg = (v) => (v >= 200 ? String(Math.round(v / 10) * 10) : v < 2.95 ? v.toFixed(1) : String(Math.round(v)));
   const low = (t) => t[0].toLowerCase() + t.slice(1), spec = () => (s.part === 'own' ? own : PARTS[s.part]), ways = () => (s.part === 'own' ? OWN.ways : spec().ways);
   const grams = (g) => (g < 1.5 ? 'about a gram' : `about ${Math.round(g)} g`);
@@ -16,7 +18,8 @@
     return Object.keys(h).filter((w) => h[w].kg >= top * CLOSE).sort((a, b) => support(a) - support(b) || h[b].kg - h[a].kg)[0];
   }
 
-  // The worker starts on every pull as soon as a part is picked, so the answer is usually ready before it's asked for.
+  // The worker starts as soon as a part is picked, so the answer is usually ready before it's asked for.
+  // Built-in parts get used one way. Someone's own part could be pulled any way, so all three are worked out.
   let worker = null, job = 0;
   function study(tris, about) {
     worker?.terminate(); worker = new Worker('engine.js'); known = { pulls: {} }; pictures = {}; const mine = ++job;
@@ -26,7 +29,7 @@
       waiting?.();
     };
     worker.onerror = (e) => { known.failed = e.message || 'worker'; waiting?.(); };
-    worker.postMessage({ job: mine, tris, at: about.at, reach: about.reach, order: [s.pull, ...Object.keys(PULLS).filter((p) => p !== s.pull)] });
+    worker.postMessage({ job: mine, tris, at: about.at, reach: about.reach, rests: about.rests, order: s.part === 'own' ? [s.pull, ...Object.keys(PULLS).filter((p) => p !== s.pull)] : [s.pull] });
   }
   function when(ready, then) { const mine = run, test = () => { if (mine !== run) return; if (known.failed) { waiting = null; return lost(); } if (ready()) { waiting = null; then(); } }; waiting = test; test(); }
   function lost() { say('This part could not be worked out.', 'The file may have gaps or loose pieces. Try repairing it in your slicer first.', '', 'Pick another part'); $('next').onclick = () => go('home'); }
@@ -42,8 +45,8 @@
     if (s.step === 'home') { const top = $('home').querySelector('header').getBoundingClientRect().bottom, end = $('own').getBoundingClientRect().top; if (H < 520 && W > H) { const side = $('home').querySelector('header').getBoundingClientRect().right; view.room(side, 0, W - side, H); } else view.room(0, top + 6, W, end - top - 12); hang(); }
     else if (W < 820) view.room(0, 0, W, H - c.offsetHeight); else view.room(c.offsetLeft + c.offsetWidth, 0, W - c.offsetLeft - c.offsetWidth, H);
   }
-  function hang() { const at = view.spots(); document.querySelectorAll('#hung button').forEach((b) => { const p = at[b.dataset.part]; Object.assign(b.style, { left: p.x + 'px', top: p.y + 'px', width: p.w + 'px', height: p.h + 'px' }); }); }
-  const place = (p, ready = true) => view.load(p.key, p.tris, { at: p.at || [0, 0, 0], loop: p.loop || 9, screws: p.screws || [], across: p === PARTS.handle, ready });
+  function hang(moving) { const at = view.spots(moving); document.querySelectorAll('#hung button').forEach((b) => { const p = at[b.dataset.part]; Object.assign(b.style, { left: p.x + 'px', top: p.y + 'px', width: p.w + 'px', height: p.h + 'px' }); }); }
+  const place = (p, ready = true) => view.load(p.key, p.tris, { at: p.at || [0, 0, 0], loop: p.loop || 9, screws: p.screws || [], across: p === PARTS.handle, load: p.load || 'scale', ready });
 
   const STEPS = {
     home() { view.home(); },
@@ -72,20 +75,20 @@
       say('Which way will it get pulled?', '', choices('Direction of the pull', 'pull', PULLS, s.pull), 'Put it on the printer');
     },
     way() {
-      say('Getting the printer ready…', '', '');
+      place(spec()); say('Getting the printer ready…', '', '');
       when(() => known.about, () => {
         if (!known.about.joined) return lost();
         if (!pictures.back) pictures = view.pictures(Object.fromEntries(Object.keys(ways()).map((w) => [w, plan(w)])));
         const lay = () => view.onBench(s.way, plan(s.way)); picked((v) => { s.way = v; lay(); });
-        const rough = known.about.leaky > 0.02 ? 'This file has gaps in it, so treat the answer as a rough guess.' : known.about.thin > 0.25 ? 'This part has thin walls, so treat the answer as a rough guess.' : '';
-        say('How would you lay it down?', rough, choices('Way up on the printer', 'way', ways(), s.way, pictures), 'Pull until it snaps'); lay();
+        const rough = known.about.leaky > 0.02 ? 'This file has gaps in it, so treat the answer as a rough guess.' : known.about.thin > 0.25 ? 'This part has thin walls, so treat the answer as a rough guess.' : spec().use || '';
+        say('How would you lay it down?', rough, choices('Way up on the printer', 'way', ways(), s.way, pictures), loading()[0]); lay();
       });
     },
     snap() {
       view.onWall(s.pull, s.way); say('Working out the stress…', '', '');
       when(() => known.pulls[s.pull], () => {
         const now = known.pulls[s.pull], r = now.holds[s.way], mine = run, w = $('weight'), time = view.calm.matches ? 0 : 2600; let start = null;
-        view.field(known.about.grid, now.fields[s.way].slice(), now.most); $('title').textContent = 'Pulling…'; w.hidden = false; w.className = ''; w.textContent = '0 kg'; fit();
+        view.field(known.about.grid, now.fields[s.way].slice(), now.most); $('title').textContent = loading()[1]; w.hidden = false; w.className = ''; w.textContent = '0 kg'; fit();
         const tick = (t) => {
           if (mine !== run) return; start ??= t; const k = time ? Math.min(1, (t - start) / time) : 1, v = r.kg * k ** 1.3;
           w.textContent = `${kg(v)} kg`; view.strain(k ** 1.3, kg(v)); if (k < 1) return requestAnimationFrame(tick);
@@ -102,17 +105,17 @@
       const more = tie && support(tie) - g > 0.2 ? `${names[tie]} is about as strong but wastes more plastic. ` : tie ? `${names[tie]} is about as strong. ` : '';
       say(`Print it ${low(names[b])}.`, more + (g > 0.05 ? `It needs ${grams(g)} of support plastic.` : 'It needs no support plastic.'),
         `<ul class="bars">${rows.map((w) => `<li class="${w === b ? 'best' : ''}"><img src="${pictures[w]}" width="62" height="48" alt=""><span><div><span>${names[w]}${w === s.way ? ' (your pick)' : ''}</span><span>${kg(h[w].kg)} kg</span></div><i style="width:${100 * h[w].kg / top}%"></i></span></li>`).join('')}</ul>
-        <details><summary>How this was worked out</summary><p>Your device cut the part into ${known.about.cubes.toLocaleString('en-US')} small cubes and worked out the stress in each one. The part breaks when that passes 51 MPa within a layer, or 17 MPa between layers. Both numbers come from the <a href="https://www.matterhackers.com/r/xFvGl8">Prusament PLA datasheet</a>. The bending on screen is exaggerated.</p><p>This assumes solid PLA and a slow, steady pull. A real print can snap sooner, so don't trust it with anything that could hurt someone.</p></details>`, 'Pick another part');
+        <details><summary>How this was worked out</summary><p>Your device cut the part into ${known.about.cubes.toLocaleString('en-US')} small cubes and worked out the stress in each one. The part breaks when that passes 51 MPa within a layer, or 17 MPa between layers. Both numbers come from the <a href="https://www.matterhackers.com/r/xFvGl8">Prusament PLA datasheet</a>. ${loading()[2].trim()}${loading()[2] ? ' ' : ''}The bending on screen is exaggerated.</p><p>This assumes solid PLA and a slow, steady load. A real print can snap sooner, so don't trust it with anything that could hurt someone.</p></details>`, 'Pick another part');
     },
   };
-  const NEXT = { pull: 'way', way: 'snap', snap: 'best', best: 'home' }, BACK = { held: 'home', spot: 'held', way: 'pull', snap: 'way', best: 'way' };
+  const NEXT = { pull: 'way', way: 'snap', snap: 'best', best: 'home' }, BACK = { held: 'home', spot: 'held', pull: 'spot', way: 'pull', snap: 'way', best: 'way' };
   function span(t) { let lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9]; for (let i = 0; i < t.length; i++) { lo[i % 3] = Math.min(lo[i % 3], t[i]); hi[i % 3] = Math.max(hi[i % 3], t[i]); } return Math.hypot(...hi.map((v, a) => v - lo[a])); }
   function go(step, quiet) {
     run++; waiting = null; s.step = step; app.dataset.step = step; $('weight').hidden = true; $('body').onchange = null; $('home').hidden = step !== 'home'; $('card').hidden = step === 'home'; $('trouble').textContent = '';
     $('next').onclick = () => go(NEXT[s.step]); STEPS[step](); $('card').scrollTop = 0; fit(); if (!quiet) (step === 'home' ? document.querySelector('h1') : $('title')).focus({ preventScroll: true });
   }
-  $('back').addEventListener('click', () => go(s.step === 'pull' ? (s.part === 'own' ? 'spot' : 'home') : BACK[s.step]));
-  function choose(id) { s.part = id; s.pull = id === 'handle' ? 'out' : 'down'; s.way = 'back'; study(PARTS[id].tris, PARTS[id]); go('pull'); }
+  $('back').addEventListener('click', () => go(s.step === 'way' && s.part !== 'own' ? 'home' : BACK[s.step]));
+  function choose(id) { s.part = id; s.pull = PARTS[id].pull; s.way = 'back'; study(PARTS[id].tris, PARTS[id]); go('way'); }
 
   const TROUBLE = { kind: 'That file is not an STL. Export your part as STL and try again.', empty: 'That file is empty.', size: 'That part is smaller than 5 mm or bigger than 1 meter. Check that it was exported in millimeters.', big: 'That file is too detailed. Export it with fewer triangles and try again.' };
   async function openFile(file) {
@@ -125,12 +128,13 @@
 
   function start(saved) {
     try { view = makeScene($('view')); } catch (e) { console.error(e); $('home').hidden = true; $('problem').hidden = false; return; }
+    view.whenTurned(() => { if (s.step === 'home') hang(true); });
     for (const [id, p] of Object.entries(PARTS)) { p.key = id; p.tris = p.make(); }
     $('hung').innerHTML = Object.entries(PARTS).map(([id, p]) => `<button type="button" data-part="${id}"><span>${p.name}</span></button>`).join('');
     document.querySelectorAll('[data-part]').forEach((b) => b.addEventListener('click', () => choose(b.dataset.part)));
     go('home', true); new ResizeObserver(fit).observe(app); new ResizeObserver(() => { if (s.step !== 'home') fit(); }).observe($('card')); document.fonts?.ready.then(fit);
-    if (saved && PARTS[saved.part]) { choose(saved.part); Object.assign(s, { pull: saved.pull, way: saved.way }); go('pull', true); }
+    if (saved && PARTS[saved.part]) { choose(saved.part); s.way = saved.way; go('way', true); }
   }
-  const hot = window.claude?.hot; hot?.snapshot?.(() => (s.step === 'home' || s.part === 'own' ? {} : { part: s.part, pull: s.pull, way: s.way }));
+  const hot = window.claude?.hot; hot?.snapshot?.(() => (s.step === 'home' || s.part === 'own' ? {} : { part: s.part, way: s.way }));
   hot?.ready ? hot.ready(start) : start(hot?.data);
 }

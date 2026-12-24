@@ -91,7 +91,7 @@ function cubeStiffness(h) {
 }
 
 // The part is held wherever it touches z = 0 and pulled over a patch of surface around `at`.
-function setUp(tris, { at, reach, cubes = 6000, h }) {
+function setUp(tris, { at, reach, cubes = 9000, h }) {
   h = h || Math.max(0.3, Math.cbrt(volumeOf(tris) / cubes));
   const grid = fillGrid(tris, h), { fill, n, lo } = grid;
   const cell = (i, j, k) => i < 0 || j < 0 || k < 0 || i >= n[0] || j >= n[1] || k >= n[2] ? -1 : i + n[0] * (j + n[1] * k);
@@ -122,6 +122,13 @@ function setUp(tris, { at, reach, cubes = 6000, h }) {
   const joined = pulled.filter((i) => anchored.has(root(i)));
   for (let i = 0; i < count; i++) if (!anchored.has(root(i))) held[i] = 1;
   return { grid, h, cells, corners: Int32Array.from(corners), count, held, pulled: joined, spots };
+}
+
+// The same part with the load resting on a stretch of its surface, { from, to }, instead of pulling at one spot.
+function rest(m, { from, to }) {
+  const near = new Uint8Array(m.count), pulled = []; for (const c of m.corners) near[c]++;
+  for (let i = 0; i < m.count; i++) if (!m.held[i] && near[i] < 8 && from.every((v, a) => m.spots[3 * i + a] >= v && m.spots[3 * i + a] <= to[a])) pulled.push(i);
+  return { ...m, pulled, spread: true };
 }
 
 function solve(m, dir) { // corner movements for a 1 kg pull
@@ -223,7 +230,7 @@ function judge(m, raw) { // what each way up holds, where it breaks, and how clo
       const [across, s1, s2] = axis === 0 ? [a, d, g] : axis === 1 ? [b, d, f] : [c, f, g];
       const joint = Math.hypot(Math.max(0, across), s1, s2) / PLA.between, plastic = mostPull(a, b, c, d, f, g) / PLA.inLayer;
       near[e] = Math.max(joint, plastic);
-      if (near[e] > worst.v && !nearPull[e] && fill[index(m.cells[e])] > 0.5) worst = { v: near[e], e, split: joint > plastic };
+      if (near[e] > worst.v && (m.spread || !nearPull[e]) && fill[index(m.cells[e])] > 0.5) worst = { v: near[e], e, split: joint > plastic };
     }
     // Where to draw the break: along the layer, or across the direction the plastic is stretched most.
     const q = 6 * worst.e, along = worst.split ? axis : [0, 1, 2].reduce((x, y) => (s[q + y] > s[q + x] ? y : x)), at = m.cells[worst.e];
@@ -232,7 +239,7 @@ function judge(m, raw) { // what each way up holds, where it breaks, and how clo
   return out;
 
   function breakAway(mod, along, spot) { // the piece that comes off: everything still joined to the pull, on its side of the break
-    const start = mod.cells.filter((_, e) => nearPull[e]), mean = start.reduce((t, c) => t + c[along], 0) / start.length, side = mean >= spot[along] ? 1 : -1;
+    const start = mod.cells.filter((_, e) => nearPull[e]), mean = start.reduce((t, c) => t + c[along], 0) / start.length, side = (mod.spread && along === 2) || mean >= spot[along] ? 1 : -1; // a load spread both sides of the break: the piece away from the wall comes off
     const ok = new Set(mod.cells.filter((c) => (c[along] - spot[along]) * side >= 0).map(index)), todo = start.filter((c) => ok.has(index(c))), min = [...n], max = [0, 0, 0];
     todo.forEach((c) => ok.delete(index(c)));
     while (todo.length) {
@@ -276,16 +283,16 @@ function describe(m, tris) {
   return { grams: volumeOf(tris) * PLA.density, ways, thin: whole ? thin / whole : 1, leaky: m.grid.leaky, cubes: m.cells.length, joined: m.pulled.length > 0, grid: { n, lo: m.grid.lo, h: m.h } };
 }
 
-if (typeof module !== 'undefined') module.exports = { PLA, PULLS, WAYS, GRAVITY, volumeOf, boundsOf, setUp, solve, stresses, judge, describe, picture };
+if (typeof module !== 'undefined') module.exports = { PLA, PULLS, WAYS, GRAVITY, volumeOf, boundsOf, setUp, rest, solve, stresses, judge, describe, picture };
 else {
   self.onmessage = ({ data }) => {
-    const { job, tris, at, reach, order } = data;
+    const { job, tris, at, reach, rests, order } = data;
     try {
       const m = setUp(tris, { at, reach }), about = describe(m, tris);
       self.postMessage({ job, about });
       if (!about.joined) return;
       for (const pull of order) {
-        const { u } = solve(m, PULLS[pull]), holds = judge(m, stresses(m, u)), fields = {}; let most = 0;
+        const load = rests && pull === 'down' ? rest(m, rests) : m, { u } = solve(load, PULLS[pull]), holds = judge(load, stresses(m, u)), fields = {}; let most = 0;
         for (let i = 0; i < u.length; i += 3) most = Math.max(most, Math.hypot(u[i], u[i + 1], u[i + 2]));
         for (const way in holds) { fields[way] = picture(m, u, holds[way].near); delete holds[way].near; }
         self.postMessage({ job, pull, holds, fields, most }, Object.values(fields).map((f) => f.buffer));
