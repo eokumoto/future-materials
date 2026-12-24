@@ -1,0 +1,76 @@
+/* Yellow workshop wall, blue filament, red only where the plastic breaks.
+   Barlow comes from road signs and number plates, so it suits a tool that gives directions. */
+:root { color-scheme: light; --wall: #ffcb2e; --blue: #2140bd; --blue-dark: #172e8c; --red: #cf2318; --ink: #17181c; --soft: #4b4e57; --line: #c9cbd1; }
+* { box-sizing: border-box; min-width: 0; }
+[hidden] { display: none !important; }
+html, body { height: 100%; }
+body { margin: 0; background: var(--wall); color: var(--ink); font: 17px/1.45 Barlow, "Helvetica Neue", Arial, sans-serif; }
+h1 { font: 600 clamp(30px, 5vw, 44px)/1.05 "Barlow Semi Condensed", "Arial Narrow", sans-serif; margin: 0; text-wrap: balance; }
+h1:focus { outline: none; }
+p { margin: 0; }
+button, summary, label { cursor: pointer; font: inherit; color: inherit; }
+:focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; }
+
+#app { position: relative; min-height: 100dvh; display: grid; grid-template-rows: 42dvh auto; }
+#stage { position: relative; overflow: hidden; }
+#view { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: pan-y; cursor: grab; }
+#view:active { cursor: grabbing; }
+#view:focus-visible { outline-offset: -5px; }
+#load { position: absolute; left: 20px; bottom: 12px; font: 600 clamp(52px, 11vw, 104px)/1 "Barlow Semi Condensed", "Arial Narrow", sans-serif; font-variant-numeric: tabular-nums; pointer-events: none; }
+#load.snapped { color: #a3150c; }
+#problem { position: absolute; inset: 0; display: grid; place-content: center; padding: 24px; text-align: center; }
+#panel { background: #fff; padding: 22px 20px 24px; display: flex; flex-direction: column; gap: 18px; }
+#words { display: grid; gap: 8px; max-width: 34em; }
+#text:empty { display: none; }
+#back { position: absolute; top: 8px; left: 20px; z-index: 1; background: none; border: 0; padding: 0; min-height: 44px; min-width: 44px; text-align: start; text-decoration: underline; text-underline-offset: 4px; }
+#back:hover { text-decoration-thickness: 2px; }
+#next { background: var(--blue); color: #fff; border: 0; border-radius: 3px; min-height: 56px; padding: 12px 24px; font-size: 19px; font-weight: 500; }
+#next:hover { background: var(--blue-dark); }
+#next:active { transform: translateY(2px); }
+#next:disabled { background: #e3e4e8; color: var(--soft); cursor: not-allowed; transform: none; }
+
+/* First screen: the parts are the picture, so it is all wall and no panel. */
+[data-step=part] #stage, [data-step=part] #back { display: none; }
+#app[data-step=part] { grid-template-rows: auto; }
+[data-step=part] #panel { background: none; padding: clamp(24px, 6vw, 72px) clamp(20px, 5vw, 72px) 28px; justify-content: center; gap: clamp(20px, 4vw, 44px); }
+[data-step=part] h1 { font-size: clamp(38px, 7vw, 76px); max-width: 12em; }
+[data-step=part] #text { font-size: clamp(17px, 2vw, 21px); max-width: 30em; }
+.parts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.parts button { background: #ffdc70; border: 2px solid transparent; border-radius: 3px; padding: 6px 6px 14px; font-weight: 500; font-size: 18px; }
+.parts button:hover { border-color: var(--ink); }
+.parts button:active { background: #ffe699; }
+.parts img { display: block; width: 100%; height: auto; aspect-ratio: 1; }
+.later { margin-top: 16px; font-size: 16px; }
+
+.choices { border: 0; margin: 0; padding: 0; display: grid; gap: 8px; }
+.choices label { position: relative; display: flex; align-items: center; min-height: 52px; padding: 8px 16px; border: 2px solid var(--line); border-radius: 3px; font-size: 18px; }
+.choices label:hover { border-color: var(--ink); }
+.choices label:active { background: #eef0fb; }
+.choices input { position: absolute; opacity: 0; inset: 0; width: 100%; height: 100%; margin: 0; cursor: pointer; }
+.choices label:has(:checked) { border-color: var(--blue); box-shadow: inset 0 0 0 1px var(--blue); font-weight: 500; }
+.choices label:has(:checked)::after { content: ""; margin-inline-start: auto; width: 9px; height: 16px; border: solid var(--blue); border-width: 0 3px 3px 0; transform: translateY(-3px) rotate(45deg); }
+.choices label:has(:focus-visible) { outline: 3px solid var(--ink); outline-offset: 3px; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+
+.bars { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
+.bars div { display: flex; justify-content: space-between; gap: 12px; }
+.bars b { font-weight: 500; }
+.bars i { display: block; height: 14px; margin-top: 4px; background: #a9acb6; }
+.bars .best i { background: var(--blue); }
+.bars .best { font-weight: 500; }
+details { margin-top: 18px; font-size: 16px; color: var(--soft); }
+summary { min-height: 44px; display: flex; align-items: center; text-decoration: underline; text-underline-offset: 4px; }
+summary:hover { color: var(--ink); }
+details p + p { margin-top: 8px; }
+details a { color: var(--blue); }
+
+@media (min-width: 640px) { .parts { gap: 18px; } }
+@media (min-width: 820px) {
+  .parts { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  #app:not([data-step=part]) { grid-template: minmax(100dvh, auto) / minmax(0, 1.5fr) minmax(340px, 1fr); }
+  #stage { position: sticky; top: 0; height: 100dvh; }
+  #app:not([data-step=part]) #panel { justify-content: center; padding: 40px clamp(28px, 3.5vw, 56px) 40px; gap: 26px; }
+  #back { left: 40px; top: 24px; }
+  #load { left: 40px; bottom: 28px; }
+}
+@media (prefers-reduced-motion: reduce) { #next:active { transform: none; } }

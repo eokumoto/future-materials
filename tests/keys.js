@@ -1,0 +1,12 @@
+const {chromium}=require('/tmp/w/node_modules/playwright-core');
+(async()=>{const b=await chromium.launch({executablePath:'/opt/pw-browsers/chromium-1243/chrome-linux64/chrome',args:['--use-gl=swiftshader','--enable-unsafe-swiftshader']});
+const p=await b.newPage({viewport:{width:360,height:640}});p.on('pageerror',e=>console.log('PAGEERR',e.message));await p.goto('http://localhost:8123/index.html');await p.waitForSelector('.parts img');
+const st=()=>p.evaluate(()=>document.querySelector('#app').dataset.step+' focus='+(document.activeElement.id||document.activeElement.name||document.activeElement.dataset.part)+' ox='+(document.documentElement.scrollWidth-innerWidth));
+await p.keyboard.press('Tab');console.log(await st());await p.keyboard.press('Enter');console.log(await st());
+await p.focus('input:checked');await p.keyboard.press('ArrowDown');console.log(await p.inputValue('input:checked'));await p.keyboard.press('Tab');await p.keyboard.press('Enter');console.log(await st());
+await p.click('#next');await p.waitForTimeout(300);await p.click('#back');await p.waitForTimeout(2000);console.log('back mid-pull:',await st(),await p.textContent('#title'),await p.isVisible('#load'));
+await p.click('#next');await p.waitForSelector('#load.snapped');console.log(await st());await p.keyboard.press('Enter');await p.click('summary');await p.waitForTimeout(700);console.log(await st(),await p.isVisible('details p'));
+await p.focus('#view');const a=await p.locator('#view').screenshot();await p.keyboard.press('ArrowLeft');await p.waitForTimeout(200);console.log('arrow turns view',!a.equals(await p.locator('#view').screenshot()));await p.screenshot({path:'/tmp/s/k.png',fullPage:true});
+await p.click('#back');console.log(await st());await p.click('#back');await p.click('#back');console.log(await st());
+await p.setViewportSize({width:760,height:900});await p.click('[data-part=rack]');await p.click('#next');await p.check('[value=side]',{force:true});await p.waitForTimeout(1200);await p.screenshot({path:'/tmp/s/t.png'});
+await b.close()})();
