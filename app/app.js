@@ -136,7 +136,7 @@
   const TROUBLE = { kind: 'That file is not an STL. Export your part as STL and try again.', empty: 'That file is empty.', size: 'That part is smaller than 5 mm or bigger than 1 meter. Check that it was exported in millimeters.', big: 'That file is too detailed. Export it with fewer triangles and try again.' };
   async function openFile(file) {
     if (!file) return; $('trouble').textContent = '';
-    try { if (file.size > 60e6) throw new Error('big'); raw = STL.read(await file.arrayBuffer()); s.part = 'own'; go('held'); }
+    try { if (file.size > 60e6) throw new Error('big'); raw = STL.read(await file.arrayBuffer()); job++; s.part = 'own'; go('held'); }
     catch (e) { console.warn(e); if (s.step !== 'home') go('home'); $('trouble').textContent = TROUBLE[e.message] || 'That file could not be opened.'; fit(); }
   }
   $('open').addEventListener('click', () => $('file').click()); $('file').addEventListener('change', (e) => { openFile(e.target.files[0]); e.target.value = ''; });

@@ -166,7 +166,7 @@ function makeScene(canvas) {
   const shelf = new T.Group(), hung = {}; scene.add(shelf);
   for (const [id, p] of Object.entries(PARTS)) { const g = new T.Group(); add(g, MESH.geometry(p.make()), plain); putScrews(g, p.screws); shelf.add(g); hung[id] = g; }
 
-  let mode = 'home', id = null, size = new T.Box3(), pull = 'down', spec = null, room = { x: 0, y: 0, w: 1, h: 1 }, dirty = true, still = false;
+  let mode = 'home', id = null, inHand = null, size = new T.Box3(), pull = 'down', spec = null, room = { x: 0, y: 0, w: 1, h: 1 }, dirty = true, still = false;
   let spin = 0, tilt = 0, broke = 0, breakBy = new T.Vector3(), print = 1, tall = 0, wide = 0, shake = 0, wasBad = 0, load = 0, bendMost = 0;
   const look = new T.Vector3(), eye = new T.Vector3(), wantLook = new T.Vector3(), wantEye = new T.Vector3(), turn = new T.Quaternion();
   const setLocal = (hold) => { // tell both sets of planes which box of the part is coming off
@@ -313,7 +313,7 @@ function makeScene(canvas) {
       spec = next; spec.tris = tris; if (key !== id) { id = key; shape?.dispose(); shape = MESH.geometry(tris); bare.forEach((m) => { m.geometry = shape; }); size.copy(shape.boundingBox); }
       screws.clear(); putScrews(screws, next.screws); mend(); dirty = true;
     },
-    hand(fn) { mend(); if (show('hand')) { holder.quaternion.setFromEuler(new T.Euler(0.5, -0.6, 0)); jump(); } u.uLayers.value = 0; onTap = fn; },
+    hand(fn) { mend(); const fresh = inHand !== id; inHand = id; if (show('hand') || fresh) { holder.quaternion.setFromEuler(new T.Euler(0.5, -0.6, 0)); jump(); } u.uLayers.value = 0; onTap = fn; },
     aimAt(fn) { mend(); show('wall'); scale.visible = false; u.uLayers.value = 0; onTap = fn; },
     onWall(dir, way) { mend(); pull = dir; takeHold(spec.tris); preview = way ? 0 : 0.4; if (show('wall')) arrive(); onTap = null; writeScreen('0'); u.uLayers.value = way ? 1 : 0; if (way) u.uAxis.value.set(...AXES[way]); },
     onBench(way, plan) { mend(); if (show('bench')) arrive(); onTap = null; layDown(way, plan); print = calm.matches ? 1 : 0; dirty = true; },
