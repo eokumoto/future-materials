@@ -24,14 +24,21 @@
   }
 
   // Changing the size. Built-in parts were worked out beforehand at every size (sizes.js). For your own part, the worker answers for every scale at once.
-  const SCALES = [50, 75, 100, 125, 150, 200], dims = (p) => (p === own ? [['Size', SCALES]] : p.dims), first = (p) => (p === own ? [100] : p.size);
+  const SCALES = [50, 75, 100, 125, 150, 200], dims = (p) => (p === own ? [['Size', SCALES]] : p.dims), first = (p) => p.start; // the size picked before printing
   function resize(p, now) {
     p.now = now; if (p !== own) { Object.assign(p, p.fit(now)); p.tris = p.make(); p.key = [p.name, ...now].join(' '); return; }
     const k = now[0] / 100, by = (v) => v.map((x) => x * k), pad = (w) => w && { ...w, at: by(w.at), r: w.r * k }, b = p.base;
     Object.assign(p, { tris: b.tris.map((v) => v * k), at: by(b.at), mid: by(b.mid), reach: b.reach * k, weight: pad(b.weight), lean: pad(b.lean), key: `${b.key} ${now[0]}` });
   }
+  const value = (p, v) => (p === own ? `${v}%` : `<span data-mm="${v}">${long(v)}</span>`);
+  const sliders = (p) => dims(p).map(([name, list], i) => `<label class="slide"><span>${name}<b>${value(p, p.now[i])}</b></span><input type="range" min="0" max="${list.length - 1}" value="${list.indexOf(p.now[i])}"></label>`).join('');
+  let later = 0;
+  function slide(p, then) { // makes the sliders on the card work; the new size gets worked out once they rest
+    const all = [...$('body').querySelectorAll('.slide input')], tell = () => all.forEach((e, i) => { const v = p.now[i]; e.closest('label').querySelector('b').innerHTML = value(p, v); e.setAttribute('aria-valuetext', p === own ? `${v}%` : long(v)); });
+    all.forEach((e) => { e.oninput = () => { resize(p, all.map((x, i) => dims(p)[i][1][x.value])); known = { pulls: {}, old: true }; tell(); then(); clearTimeout(later); later = setTimeout(renew, 250); }; }); tell();
+  }
   const most = (p, now) => { const list = p === own ? Object.values(p.sizes[s.pull][now[0]]) : now.reduce((t, v, i) => t[p.dims[i][1].indexOf(v)], SIZES[s.part][s.pull]); return Math.max(...list); };
-  const sized = (p) => (p === own ? `Your part is <span id="whole">${big(p.tris)}</span>.` : p.says(...p.now.map(long)));
+  const sized = (p) => `Your part is <span id="whole">${big(p.tris)}</span>.`;
 
   // The worker starts as soon as a part is picked, so the answer is usually ready before it's asked for.
   let worker = null, job = 0;
@@ -54,11 +61,11 @@
     text = text.replace(/(\d) g\b/g, '$1\u00a0g');
     $('title').textContent = title; $('text').innerHTML = text; $('body').innerHTML = body; $('next').hidden = !next; $('next').textContent = next || ''; $('next').disabled = false; fit();
   }
-  const picked = (fn) => { $('body').onchange = (e) => fn(e.target.value); };
+  const picked = (fn) => { $('body').onchange = (e) => { if (e.target.type === 'radio') fn(e.target.value); }; };
   function fit() { // keep the 3D view in the space the card leaves free
     const W = app.clientWidth, H = app.clientHeight, c = $('card');
     if (s.step === 'home') { const top = $('home').querySelector('header').getBoundingClientRect().bottom, end = $('own').getBoundingClientRect().top; if (H < 520 && W > H) { const side = $('home').querySelector('header').getBoundingClientRect().right; view.room(side, 0, W - side, H); } else view.room(0, top + 6, W, end - top - 12); hang(); }
-    else if (W < 820) view.room(0, 0, W, H - c.offsetHeight); else view.room(c.offsetLeft + c.offsetWidth, 0, W - c.offsetLeft - c.offsetWidth, H);
+    else { const top = H < 1000 ? $('leave').offsetTop + $('leave').offsetHeight : 0; /* clear of the buttons */ if (W < 820) view.room(0, top, W, H - c.offsetHeight - top); else view.room(c.offsetLeft + c.offsetWidth, top, W - c.offsetLeft - c.offsetWidth, H - top); }
   }
   function hang(moving) { const at = view.spots(moving); document.querySelectorAll('#hung button').forEach((b) => { const p = at[b.dataset.part]; Object.assign(b.style, { left: p.x + 'px', top: p.y + 'px', width: p.w + 'px', height: p.h + 'px' }); }); }
   const place = (p, ready = true) => view.load(p.key, p.tris, { at: [0, 0, 0], mid: [0, 0, 0], ...{ at: p.at, mid: p.mid, out: p.out }, ...p.grabs?.[s.pull], screws: p.screws || [], weight: s.pull === 'lean' ? p.lean : p.weight, table: p.table, load: ready ? kind() : 'scale', ready, deep: p.now?.[0], thick: p.now?.[1] });
@@ -95,6 +102,7 @@
       }, s.table);
     },
     spot() {
+      if (own.base) own = { key: own.base.key, tris: own.base.tris, table: own.table }; // back at its own size
       place(own, false); say('Now tap where the weight goes.', 'Drag to look around it.', '<button type="button" class="plain" id="quarter">Turn it a quarter turn</button>');
       $('quarter').onclick = () => { const t = own.tris.slice(); for (let i = 0; i < t.length; i += 3) { t[i] = -own.tris[i + 1]; t[i + 1] = own.tris[i]; } own = { key: 'own' + ++job, tris: t, table: s.table }; place(own, false); };
       view.aimAt((hit) => {
@@ -111,11 +119,11 @@
       });
     },
     pull() {
-      const p = spec(), show = () => { place(p); view.onWall(s.pull); }; show();
-      const ask = () => { const title = p.pulls ? 'How will it get used?' : 'Which way will it get pulled?'; const note = () => (p.low && s.pull === 'top' ? 'This spot sits right on the table, so weight here only squashes it.' : sized(p)); say(title, note(), choices(title, 'pull', pulls(p), s.pull), 'Put it on the printer'); picked((v) => { s.pull = v; show(); $('text').innerHTML = note(); fit(); }); };
+      const p = spec(), show = () => { place(p); view.onWall(s.pull); }, resized = () => { p.start = p.now; show(); if ($('whole')) $('whole').textContent = big(p.tris); }; resized();
+      const ask = () => { const title = p.pulls ? 'How will it get used?' : 'Which way will it get pulled?'; const note = () => (p.low && s.pull === 'top' ? 'This spot sits right on the table, so weight here only squashes it.' : p === own ? sized(p) : p.note || ''); say(title, note(), choices(title, 'pull', pulls(p), s.pull) + sliders(p), 'Put it on the printer'); slide(p, resized); picked((v) => { s.pull = v; show(); $('text').innerHTML = note(); fit(); }); };
       if (s.part === 'own' || s.pull !== p.pull) return ask(); // built-in parts have an obvious use, so it's already picked
-      say(p.use, [sized(p), p.note].filter(Boolean).join(' '), '<button type="button" class="plain" id="change">Change how it’s used</button>', 'Put it on the printer');
-      $('change').onclick = () => { ask(); $('body').querySelector('input:checked').focus({ preventScroll: true }); };
+      say(p.use, p.note || '', sliders(p) + '<button type="button" class="plain" id="change">Change how it’s used</button>', 'Put it on the printer');
+      slide(p, resized); $('change').onclick = () => { ask(); $('body').querySelector('input:checked').focus({ preventScroll: true }); };
     },
     way() {
       say('Getting the printer ready…', '', '');
@@ -139,7 +147,6 @@
       });
     },
     best() {
-      renew();
       if (!known.pulls[s.pull]) say('Working out the best way up…', '', '');
       when(() => known.about && (!known.about.joined || known.pulls[s.pull]), () => { if (!known.about.joined) return lost(); draw(); STEPS.answer(); });
     },
@@ -159,25 +166,23 @@
       }; });
     },
     size() {
-      const p = spec(), start = most(p, first(p)), value = (v) => (p === own ? `${v}%` : `<span data-mm="${v}">${long(v)}</span>`);
-      say('Change the size.', 'What breaks it, printed the strongest way.', dims(p).map(([name, list], i) => `<label class="slide"><span>${name}<b>${value(p.now[i])}</b></span><input type="range" min="0" max="${list.length - 1}" value="${list.indexOf(p.now[i])}"></label>`).join('') + '<p id="was"></p>', 'See how to print it');
-      const slides = [...$('body').querySelectorAll('input')], lay = () => {
+      const p = spec(), start = most(p, first(p));
+      say('Change the size.', 'What breaks it, printed the strongest way.', `${sliders(p)}<p id="was"></p>`, 'See how to print it');
+      const lay = () => {
         place(p); view.onWall(s.pull); put($('weight'), most(p, p.now)); const same = first(p).every((v, i) => v === p.now[i]);
-        $('was').innerHTML = same ? (p === own ? sized(p) : 'Drag to see the weight change.') : `${p === own ? `${sized(p)} ` : ''}It was ${about(start)} at the first size.`;
-        slides.forEach((e, i) => { const v = p.now[i]; e.closest('label').querySelector('b').innerHTML = value(v); e.setAttribute('aria-valuetext', p === own ? `${v}%` : long(v)); }); fit();
+        $('was').innerHTML = same ? (p === own ? sized(p) : 'Drag to see the weight change.') : `${p === own ? `${sized(p)} ` : ''}It was ${about(start)} at the first size.`; fit();
       };
-      $('weight').hidden = false; $('weight').className = ''; lay(); let later = 0;
-      slides.forEach((e) => { e.oninput = () => { resize(p, slides.map((x, i) => dims(p)[i][1][x.value])); known = { pulls: {}, old: true }; lay(); clearTimeout(later); later = setTimeout(renew, 250); }; });
+      $('weight').hidden = false; $('weight').className = ''; lay(); slide(p, lay);
     },
   };
   const NEXT = { pull: 'way', way: 'snap', snap: 'best', best: 'size', size: 'best' }, BACK = { where: 'home', held: 'where', spot: 'held', pull: 'spot', way: 'pull', snap: 'way', best: 'way', size: 'best' };
   function span(t) { let lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9]; for (let i = 0; i < t.length; i++) { lo[i % 3] = Math.min(lo[i % 3], t[i]); hi[i % 3] = Math.max(hi[i % 3], t[i]); } return Math.hypot(...hi.map((v, a) => v - lo[a])); }
   function go(step, quiet) {
-    run++; waiting = null; reading = 0; s.step = step; $('unit').hidden = !['snap', 'best', 'size'].includes(step); app.dataset.step = step; $('weight').hidden = true; $('body').onchange = null; $('home').hidden = step !== 'home'; $('card').hidden = $('leave').hidden = step === 'home'; $('trouble').textContent = '';
+    run++; waiting = null; reading = 0; s.step = step; if (step !== 'home') renew(); units(); $('unit').hidden = !['pull', 'snap', 'best', 'size'].includes(step); app.dataset.step = step; $('weight').hidden = true; $('body').onchange = null; $('home').hidden = step !== 'home'; $('card').hidden = $('leave').hidden = step === 'home'; $('trouble').textContent = '';
     $('next').onclick = () => go(NEXT[s.step]); STEPS[step](); $('card').scrollTop = 0; fit(); if (!quiet) (step === 'home' ? document.querySelector('h1') : $('title')).focus({ preventScroll: true });
   }
   $('back').addEventListener('click', () => go(s.step === 'pull' && s.part !== 'own' ? 'home' : BACK[s.step]));
-  const units = () => { $('unit').textContent = `Show ${unit === 'lb' ? 'kg' : 'lb'}`; view?.unit(unit, reading ? amount(reading) : '0'); };
+  const units = () => { $('unit').textContent = `Show ${s.step === 'pull' ? (unit === 'lb' ? 'cm' : 'inches') : unit === 'lb' ? 'kg' : 'lb'}`; view?.unit(unit, reading ? amount(reading) : '0'); };
   $('unit').addEventListener('click', () => {
     unit = unit === 'lb' ? 'kg' : 'lb'; try { localStorage.setItem('unit', unit); } catch { /* it just won't be remembered */ }
     document.querySelectorAll('[data-kg]').forEach((e) => { e.textContent = +e.dataset.kg ? weight(+e.dataset.kg) : `0\u00a0${unit}`; }); document.querySelectorAll('[data-mm]').forEach((e) => { e.textContent = long(+e.dataset.mm); }); if ($('whole')) $('whole').textContent = big(own.tris); units();
