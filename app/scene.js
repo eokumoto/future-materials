@@ -113,7 +113,7 @@ function makeScene(canvas) {
   const supports = new T.InstancedMesh(new T.BoxGeometry(1, 1, 1), standard(0xf3efe4, 0.6, 0, { clippingPlanes: world.whole, transparent: true, opacity: 0.92 }), 1500); supports.castShadow = true; supports.count = 0; supports.frustumCulled = false; props.add(supports);
 
   const screwHead = new T.LatheGeometry([[3.8, 0], [3.4, 0.9], [1.8, 1.7], [0, 1.8]].map(([a, b]) => new T.Vector2(a, b)), 24).rotateX(Math.PI / 2), screwMat = standard(0xd9dade, 0.28, 1), slotMat = standard(0x2b2c30, 0.6);
-  function putScrews(to, list = []) { for (const [x, y, z] of list) { const s = add(to, screwHead, screwMat, x, y, z); add(s, new T.BoxGeometry(4.2, 0.9, 0.5), slotMat, 0, 0, 1.5, false).rotation.z = 0.6; add(s, new T.BoxGeometry(0.9, 4.2, 0.5), slotMat, 0, 0, 1.5, false).rotation.z = 0.6; } }
+  function putScrews(to, list = [], k = 1) { for (const [x, y, z] of list) { const s = add(to, screwHead, screwMat, x, y, z); s.scale.setScalar(Math.min(1, k)); add(s, new T.BoxGeometry(4.2, 0.9, 0.5), slotMat, 0, 0, 1.5, false).rotation.z = 0.6; add(s, new T.BoxGeometry(0.9, 4.2, 0.5), slotMat, 0, 0, 1.5, false).rotation.z = 0.6; } }
 
   // The luggage scale that does the pulling. Its own -y points the way it pulls.
   const scale = new T.Group(), ring = new T.Group(); lab.add(scale); let eyelet, screen, writeScreen, unit = 'lb', reading = '0';
@@ -152,10 +152,8 @@ function makeScene(canvas) {
     for (let i = 0; i < 6; i++) { const len = [92, 84, 76, 68, 60, 52][i], g = item(gear.tools, i / 6); g.position.set(0, -1.6, 8 + i * 4.7); add(g, wrench(len), steel); add(g, block(8.6, len * 0.42, 4.6, 1.5), grip, 0, -len * 0.55, 2); g.rotation.z = [0.05, -0.07, 0.03, -0.04, 0.08, -0.02][i]; }
     for (const k in gear) for (const g of gear[k].children) g.userData.home = { p: g.position.clone(), r: g.rotation.clone() };
   }
-  function fitGear() { // a deeper or shallower bracket gets a shelf to match, and a short peg has room for fewer wrenches
-    const { deep, thick } = spec;
-    if (spec.load === 'shelf') { const k = Math.min(1, deep / 75), [plank, ...plates] = gear.shelf.children; plank.scale.z = (deep + 18) / 94; plates.forEach((g, i) => { g.scale.setScalar(k); g.userData.home.p.set([0, 1.5, -1, 1, -1.5, 0.5][i] * k, 8 + i * 11 * k, 0.58 * deep + [0, -1, 1, 0.5, -1, 0][i] * k); }); }
-    if (spec.load === 'tools') gear.tools.children.forEach((g, i) => { const z = 8 + i * Math.max(4.7, (deep - 21.5) / 5); g.userData.arrive = z > deep - 13 ? 9 : i / 6; g.userData.home.p.set(0, thick / 2 - 6.6, z); });
+  function fitGear() { // what rests on the part grows with it
+    for (const k of ['shelf', 'tools']) gear[k].scale.setScalar(spec.k);
   }
   let preview = 0; // how full to show it before the test starts
   const using = () => gear[spec?.load];
@@ -230,7 +228,7 @@ function makeScene(canvas) {
       spin = Math.max(-end(W - mid) - from, Math.min(Math.max(0, end(mid) - from), spin)); return from + spin;
     };
     if (mode === 'wall') { // the part and the scale pulling on it
-      const b = size.clone(); if (scale.visible) b.expandByPoint(V(spec.grip.middle).addScaledVector(V(towards()), 98 + spec.grip.r)); if (spec.load === 'shelf') b.expandByPoint(V([76, 78, spec.deep + 20])).expandByPoint(V([-76, 0, 0])); if (spec.load === 'tools') b.expandByPoint(V([0, -100, 40])); if (spec.weight && using()) { const { at, r: w, normal } = spec.weight; if (pull === 'lean') b.expandByPoint(V(at).addScaledVector(V(normal), 1.2 * w)); else for (const t of [-1, 1]) b.expandByPoint(V(at).add(upright(t * w, t > 0 ? 2.4 * w : 0, t * w))); } b.getCenter(wantLook).applyQuaternion(lab.quaternion); r = b.getSize(s).length() / 2 + 6; az = around(table ? 0.5 : 0.74); el = (spec.load === 'shelf' ? 0.06 : 0.26) + tilt; }
+      const b = size.clone(), g = 1.8 * room4lines(); if (spec.ready) b.expandByPoint(V([size.max.x + 1.7 * g, above() ? size.max.y + g : size.min.y - (table ? 0 : g), 0])); if (table && spec.ready) b.expandByPoint(V([size.min.x - g, size.min.y - g, 0])); if (scale.visible) b.expandByPoint(V(spec.grip.middle).addScaledVector(V(towards()), 98 + spec.grip.r)); if (spec.load === 'shelf') b.expandByPoint(V([76, 78, 95].map((v) => v * spec.k))).expandByPoint(V([-76 * spec.k, 0, 0])); if (spec.load === 'tools') b.expandByPoint(V([0, -100 * spec.k, 40 * spec.k])); if (spec.weight && using()) { const { at, r: w, normal } = spec.weight; if (pull === 'lean') b.expandByPoint(V(at).addScaledVector(V(normal), 1.2 * w)); else for (const t of [-1, 1]) b.expandByPoint(V(at).add(upright(t * w, t > 0 ? 2.4 * w : 0, t * w))); } b.getCenter(wantLook).applyQuaternion(lab.quaternion); r = b.getSize(s).length() / 2 + 6; az = around(table ? 0.5 : 0.74); el = (spec.load === 'shelf' ? 0.06 : 0.26) + tilt; }
     else if (mode === 'hand') { wantLook.set(0, 0, 0); r = s.length() / 2 + 8; az = 0.0; el = 0.0; }
     else { wantLook.set(0, tall * 0.46 + 4, 0); r = Math.max(66, tall * 0.62 + 18, wide * 0.6 + 14); az = around(0.5); el = 0.34 + tilt; }
     put(r / (fov * Math.min(room.w, room.h * 1.02) / H), az, el);
@@ -238,7 +236,7 @@ function makeScene(canvas) {
   }
   const homeMiddle = {}; for (const k in hung) { const b = new T.Box3().setFromObject(hung[k]); homeMiddle[k] = b.getCenter(new T.Vector3()); }
 
-  let last = 0, turned = null;
+  let last = 0, turned = null, drawn = null;
   function draw(now = 0) {
     const dt = Math.min(0.05, (now - last) / 1000); last = now;
     if (!dirty) return; dirty = false;
@@ -267,8 +265,18 @@ function makeScene(canvas) {
     shake = Math.max(0, shake - dt * 2.6); if (shake) dirty = true;
     if (mode === 'wall') placeGear(dt);
     render(w, h, shake ? Math.sin(now / 13) * shake * 2 : 0);
-    if (mode === 'home') turned?.();
+    if (mode === 'home') turned?.(); drawn?.(mode === 'wall' && spec ? lines(w, h) : null);
   }
+  function lines(w, h) { // where the three measuring lines go on screen: along the bottom, down the side, and up the back edge
+    const { min: a, max: b } = size, gap = room4lines(), y = above() ? b.y + gap : a.y - gap, at = (x, y, z) => { const p = lab.localToWorld(new T.Vector3(x, y, z)).project(cam); return [(p.x + 1) * w / 2, (1 - p.y) * h / 2]; };
+    const list = table ? [[[a.x, a.y - gap, 0], [b.x, a.y - gap, 0]], [[b.x + gap, a.y, 0], [b.x + gap, b.y, 0]], [[a.x - gap, a.y, 0], [a.x - gap, a.y, b.z]]]
+      : [[[a.x, y, b.z], [b.x, y, b.z]], [[b.x, y, 0], [b.x, y, b.z]], [[b.x + gap, a.y, 0], [b.x + gap, b.y, 0]]];
+    const mid = at(...size.getCenter(new T.Vector3()).toArray());
+    const out = list.map(([p, q]) => { const A = at(...p), B = at(...q), m = [(A[0] + B[0]) / 2, (A[1] + B[1]) / 2], d = Math.hypot(B[0] - A[0], B[1] - A[1]) || 1, n = [(B[1] - A[1]) / d, (A[0] - B[0]) / d], s = (m[0] - mid[0]) * n[0] + (m[1] - mid[1]) * n[1] < 0 ? -1 : 1; return { a: A, b: B, to: [m[0] + n[0] * s * (18 + 18 * Math.abs(n[0])), m[1] + n[1] * s * (18 + 18 * Math.abs(n[0]))], mm: Math.hypot(...p.map((v, i) => v - q[i])) }; });
+    const [l, r] = out, near = 70 - (r.to[0] - l.to[0]); if (near > 0 && Math.abs(l.to[1] - r.to[1]) < 30) { l.to[0] -= near / 2; r.to[0] += near / 2; } // side by side, never on top of each other
+    return out;
+  }
+  const room4lines = () => 0.11 * size.getSize(new T.Vector3()).length(), above = () => !table && (spec.load === 'tools' || (spec.load === 'scale' && pull !== 'out')); // on the side the load isn't
   function render(w, h, jolt = 0) {
     holder.updateMatrixWorld(true); for (const k of ['keep', 'lose']) local[k].forEach((p, i) => world[k][i].copy(p).applyMatrix4(k === 'lose' ? loose.matrixWorld : holder.matrixWorld));
     if (scale.visible) placeScale(); eyelet.visible = scale.visible && !!spec.grip.peg; if (eyelet.visible) eyelet.position.copy(scale.position).add(spec.grip.peg);
@@ -324,7 +332,7 @@ function makeScene(canvas) {
   return {
     calm,
     unit(name, text) { unit = name; writeScreen(text); dirty = true; },
-    whenTurned(fn) { turned = fn; }, // the home view moved, so the buttons over the parts have to follow
+    whenDrawn(fn) { drawn = fn; }, whenTurned(fn) { turned = fn; }, // the home view moved, so the buttons over the parts have to follow
     room(x, y, w, h) { room = { x, y, w: Math.max(80, w), h: Math.max(80, h) }; dirty = true; },
     spots(moving) { // where each hung part sits on screen, so its button can sit on top of it
       if (!moving) { frame(); eye.copy(wantEye); look.copy(wantLook); render(canvas.clientWidth, canvas.clientHeight); } const out = {};
@@ -332,10 +340,10 @@ function makeScene(canvas) {
       return out;
     },
     home() { show('home'); onTap = null; jump(); },
-    // A part on the wall, or on the table. `next` is { at, mid, out, screws, load, weight, table, ready, deep, thick }.
+    // A part on the wall, or on the table. `next` is { at, mid, out, screws, load, weight, table, ready, k }.
     load(key, tris, next) {
       spec = next; spec.tris = tris; if (key !== id) { id = key; shape?.dispose(); shape = MESH.geometry(tris); bare.forEach((m) => { m.geometry = shape; }); size.copy(shape.boundingBox); }
-      screws.clear(); putScrews(screws, next.screws); mend(); fitGear(); dirty = true;
+      screws.clear(); putScrews(screws, next.screws, next.k); mend(); fitGear(); dirty = true;
     },
     hand(fn, below) { mend(); show('hand'); holder.quaternion.setFromEuler(new T.Euler(0.5, -0.6, 0)); if (below) holder.quaternion.setFromEuler(new T.Euler(-0.75, -0.5, 0)).multiply(TIPPED); /* most files have z pointing up, so this shows the underside */ jump(); u.uLayers.value = 0; onTap = fn; },
     aimAt(fn) { mend(); show('wall'); scale.visible = false; u.uLayers.value = 0; onTap = fn; },

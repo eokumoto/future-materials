@@ -92,7 +92,7 @@ function cubeStiffness(h) {
 }
 
 // The part is held wherever it touches z = 0 and pulled over a patch of surface around `at`.
-// `cube` is the size of cube to use. A built-in part keeps the same one at every size, so that two sizes compare fairly, unless that makes too many.
+// `cube` is the size of cube to use, for a built-in part that has one that suits it.
 function setUp(tris, { at, reach, cubes = 9000, h, cube, top = 12000 }) {
   h = h || (cube ? Math.max(cube, Math.cbrt(volumeOf(tris) / top)) : Math.max(0.3, Math.cbrt(volumeOf(tris) / cubes)));
   const grid = fillGrid(tris, h), { fill, n, lo } = grid;
@@ -314,7 +314,8 @@ else {
       if (!about.joined) return;
       for (const pull of order) {
         const load = aim(m, data, pull), { u } = solve(load, pull === 'top' ? weight.normal.map((v) => -v) : pull === 'lean' ? lean.normal.map((v) => -v * lean.normal[2]) /* only this much of a leaning weight pushes on the slope */ : PULLS[pull] || PULLS.down), raw = stresses(m, u), holds = judge(load, raw), fields = {}, sizes = {}; let most = 0;
-        for (const [name, k] of scales) { const h = judge(load, raw, k); sizes[name] = Object.fromEntries(Object.keys(h).map((w) => [w, h[w].kg])); }
+        const done = {}; // scales that average over the same cubes share one answer
+        for (const [name, k] of scales) { const near = Array.from({ length: 400 }, (_, d) => Math.sqrt(d) * m.h <= BLUR / k).lastIndexOf(true), h = (done[near] ??= { k, holds: judge(load, raw, k) }); sizes[name] = Object.fromEntries(Object.keys(h.holds).map((w) => [w, h.holds[w].kg * (k / h.k) ** 2])); }
         for (let i = 0; i < u.length; i += 3) most = Math.max(most, Math.hypot(u[i], u[i + 1], u[i + 2]));
         const give = [0, 1, 2].map((a) => load.pulled.reduce((t, i) => t + u[3 * i + a], 0) / load.pulled.length / most); // how far the loaded spot moves, next to the spot that moves most
         for (const way in holds) { fields[way] = picture(m, u, holds[way].near); delete holds[way].near; }

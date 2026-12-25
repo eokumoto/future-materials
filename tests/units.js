@@ -6,7 +6,7 @@ const { chromium } = require(process.env.PLAYWRIGHT || 'playwright'), [w, h] = (
   const words = () => p.evaluate(() => [...document.querySelectorAll('[data-kg]')].filter((e) => e.offsetParent).map((e) => e.textContent)), all = (list, u) => list.length && list.every((t) => t.endsWith('\u00a0' + u));
   const shot = (k) => process.env.SHOTS && p.screenshot({ path: `${process.env.SHOTS}/u-${w}-${k}.png` });
   await p.goto(process.env.PAGE || 'http://localhost:8123/index.html'); await p.click('[data-part=hook]'); await p.waitForTimeout(900); await shot('pull');
-  await p.click('#unit'); check('sizes switch to cm', /cm/.test(await p.textContent('#body')) && !/inch/.test(await p.textContent('#body'))); await p.click('#unit'); check('and back to inches', /inch/.test(await p.textContent('#body')));
+  await p.click('#unit'); check('sizes switch to cm', / cm/.test(await p.textContent('#sizes')) && !/ in/.test(await p.textContent('#sizes'))); await p.click('#unit'); check('and back to inches', / in/.test(await p.textContent('#sizes')));
   const measure = () => p.evaluate(() => { const [a, b] = ['#unit', '#leave'].map((k) => document.querySelector(k).getBoundingClientRect()); return b.left - a.right; });
   await p.click('#next'); await p.waitForSelector('.pictures'); check('no unit button on the printer', !(await p.isVisible('#unit'))); await p.click('#next'); await p.waitForFunction(() => parseFloat(document.querySelector('#weight').textContent) > 0, null, { timeout: 30000 });
   const apart = await measure(); check('buttons sit side by side', apart > 4 && apart < 20, apart.toFixed(0));

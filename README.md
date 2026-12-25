@@ -51,13 +51,13 @@ They need [Playwright](https://playwright.dev) and the page served as above:
 - It leaves out heat, slow sagging over months, knocks and screws pulling out of the wall.
 - The exact weights change a lot with the size of the cubes, most of all at sharp inside corners. On the shelf bracket the best way up came out between 69 and 128 kg, and the weakest between 26 and 45 kg, depending on the cubes. The best way up stayed the best every time. Trust the order and the direction of change more than the number, and stay well under it.
 
-## Changing the size
+## Changing the scale
 
-The built-in parts can be made longer, wider or thicker, and your own part can be scaled from 50% to 200%. The built-in weights for every size were worked out beforehand with the same solver (`sh solver/sizes.sh` writes `app/sizes.js`), so they follow the slider at once. Your own part is solved once, and every other scale follows from it, because the stress for the same load drops with the square of the size.
+Every part can be scaled from 50% to 300%. An STL doesn't say which unit it was drawn in, so the size is the one thing about a file that can't be known for sure. The part is solved once and every other scale follows from it, because the stress for the same load drops with the square of the size. Only the averaging has to be redone.
 
 ## Files
 
-- `app/`: the page. `engine.js` solver, `parts.js` built-in parts, `sizes.js` what they hold at every size, `stl.js` file reader, `mesh.js` and `scene.js` 3D view, `app.js` steps
+- `app/`: the page. `engine.js` solver, `parts.js` built-in parts, `stl.js` file reader, `mesh.js` and `scene.js` 3D view, `app.js` steps
 - `solver/`: checks for the solver
 - `tests/`: browser checks
 

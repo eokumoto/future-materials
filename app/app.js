@@ -13,7 +13,7 @@
   let unit = 'lb'; try { if (localStorage.getItem('unit') === 'kg') unit = 'kg'; } catch { /* private window: starts in lb */ }
   const amount = (v) => { const k = kg(v), n = parseFloat(k); if (unit === 'kg') return k; const lb = n * 2.20462; return (n < 2.95 ? lb.toFixed(1) : (lb >= 440 ? Math.round(lb / 10) * 10 : Math.round(lb)).toLocaleString('en-US')) + (k.endsWith('+') ? '+' : ''); };
   const weight = (v) => `${amount(v)}\u00a0${unit}`, about = (v) => `<span data-kg="${v}">${weight(v)}</span>`, put = (e, v) => { e.dataset.kg = v; e.textContent = weight(v); };
-  const long = (mm) => { const n = +(unit === 'kg' ? mm / 10 : mm / 25.4).toFixed(1); return `${n}\u00a0${unit === 'kg' ? 'cm' : n === 1 ? 'inch' : 'inches'}`; }, big = (t) => [0, 1, 2].map((a) => { let lo = Infinity, hi = -Infinity; for (let i = a; i < t.length; i += 3) { lo = Math.min(lo, t[i]); hi = Math.max(hi, t[i]); } return long(hi - lo).split('\u00a0'); }).map(([n, u], a) => (a < 2 ? n : `${n}\u00a0${u === 'inch' ? 'inches' : u}`)).join(' × ');
+  const long = (mm) => { const n = +(unit === 'kg' ? mm / 10 : mm / 25.4).toFixed(1); return `${n}\u00a0${unit === 'kg' ? 'cm' : n === 1 ? 'inch' : 'inches'}`; };
   const low = (t) => t[0].toLowerCase() + t.slice(1), spec = () => (s.part === 'own' ? own : PARTS[s.part]), ways = () => (s.part === 'own' ? (own.table ? OWN.tableWays : OWN.ways) : spec().ways);
   const grams = (g) => (g < 1.5 ? 'about a gram' : `about ${Math.round(g)} g`);
   const holds = () => known.pulls[s.pull].holds, support = (w) => known.about.ways[w].support;
@@ -23,22 +23,21 @@
     return Object.keys(h).filter((w) => kg(h[w].kg) === kg(top)).sort((a, b) => support(a) - support(b) || h[b].kg - h[a].kg)[0];
   }
 
-  // Changing the size. Built-in parts were worked out beforehand at every size (sizes.js). For your own part, the worker answers for every scale at once.
-  const SCALES = [50, 75, 100, 125, 150, 200], dims = (p) => (p === own ? [['Size', SCALES]] : p.dims), first = (p) => p.start; // the size picked before printing
+  // Changing the size. The shape stays the same and only the scale changes, for the examples and for people's own files alike.
+  const SCALES = Array.from({ length: 26 }, (_, i) => 50 + 10 * i); // percent
   function resize(p, now) {
-    p.now = now; if (p !== own) { Object.assign(p, p.fit(now)); p.tris = p.make(); p.key = [p.name, ...now].join(' '); return; }
-    const k = now[0] / 100, by = (v) => v.map((x) => x * k), pad = (w) => w && { ...w, at: by(w.at), r: w.r * k }, b = p.base;
-    Object.assign(p, { tris: b.tris.map((v) => v * k), at: by(b.at), mid: by(b.mid), reach: b.reach * k, weight: pad(b.weight), lean: pad(b.lean), key: `${b.key} ${now[0]}` });
+    p.now = now; const k = now / 100, by = (v) => v && v.map((x) => x * k), pad = (w) => w && { ...w, at: by(w.at), r: w.r * k }, b = (p.base ??= { ...p, tris: p.tris || p.make() });
+    Object.assign(p, { tris: b.tris.map((v) => v * k), at: by(b.at), mid: by(b.mid), reach: b.reach * k, cube: b.cube && b.cube * k, weight: pad(b.weight), lean: pad(b.lean), rests: b.rests && { from: by(b.rests.from), to: by(b.rests.to) }, screws: b.screws?.map(by), key: `${b.key || b.name} ${now}`,
+      grabs: b.grabs && Object.fromEntries(Object.entries(b.grabs).map(([w, g]) => [w, { at: by(g.at), mid: by(g.mid) }])) });
   }
-  const value = (p, v) => (p === own ? `${v}%` : `<span data-mm="${v}">${long(v)}</span>`);
-  const sliders = (p) => dims(p).map(([name, list], i) => `<label class="slide"><span>${name}<b>${value(p, p.now[i])}</b></span><input type="range" min="0" max="${list.length - 1}" value="${list.indexOf(p.now[i])}"></label>`).join('');
+  const scaler = (p) => `<label class="slide"><span>Scale<b>${p.now}%</b></span><input type="range" min="${SCALES[0]}" max="${SCALES.at(-1)}" step="10" value="${p.now}"></label>`;
+  const span3 = (p) => [0, 1, 2].map((a) => { let lo = Infinity, hi = -Infinity; for (let i = a; i < p.tris.length; i += 3) { lo = Math.min(lo, p.tris[i]); hi = Math.max(hi, p.tris[i]); } return long(hi - lo); }).join(' by ');
   let later = 0;
-  function slide(p, then) { // makes the sliders on the card work; the new size gets worked out once they rest
-    const all = [...$('body').querySelectorAll('.slide input')], tell = () => all.forEach((e, i) => { const v = p.now[i]; e.closest('label').querySelector('b').innerHTML = value(p, v); e.setAttribute('aria-valuetext', p === own ? `${v}%` : long(v)); });
-    all.forEach((e) => { e.oninput = () => { resize(p, all.map((x, i) => dims(p)[i][1][x.value])); known = { pulls: {}, old: true }; tell(); then(); clearTimeout(later); later = setTimeout(renew, 250); }; }); tell();
+  function slide(p, then) { // makes the slider on the card work; the new size gets worked out once it rests
+    const e = $('body').querySelector('.slide input'), tell = () => { e.closest('label').querySelector('b').textContent = `${p.now}%`; e.setAttribute('aria-valuetext', `${p.now}%, ${span3(p)}`); };
+    e.oninput = () => { resize(p, +e.value); known = { pulls: {}, old: true }; tell(); then(); clearTimeout(later); later = setTimeout(renew, 250); }; tell();
   }
-  const most = (p, now) => { const list = p === own ? Object.values(p.sizes[s.pull][now[0]]) : now.reduce((t, v, i) => t[p.dims[i][1].indexOf(v)], SIZES[s.part][s.pull]); return Math.max(...list); };
-  const sized = (p) => `Your part is <span id="whole">${big(p.tris)}</span>.`;
+  const most = (p, now) => Math.max(...Object.values(p.sizes[s.pull][now]));
 
   // The worker starts as soon as a part is picked, so the answer is usually ready before it's asked for.
   let worker = null, job = 0;
@@ -46,11 +45,11 @@
     worker?.terminate(); worker = new Worker('engine.js'); known = { pulls: {} }; pictures = {}; const mine = ++job;
     worker.onmessage = ({ data }) => {
       if (data.job !== mine) return;
-      if (data.failed) known.failed = data.failed; else if (data.about) known.about = data.about; else { known.pulls[data.pull] = data; if (about === own) own.sizes[data.pull] = data.sizes; }
+      if (data.failed) known.failed = data.failed; else if (data.about) known.about = data.about; else { known.pulls[data.pull] = data; about.sizes[data.pull] = data.sizes; }
       waiting?.();
     };
     worker.onerror = (e) => { known.failed = e.message || 'worker'; waiting?.(); };
-    worker.postMessage({ job: mine, tris, at: about.at, reach: about.reach, cube: about.cube, top: about.top, scales: about === own ? SCALES.map((v) => [v, v / own.now[0]]) : [], rests: about.rests, weight: about.weight, lean: about.lean, grabs: about.grabs, order: [s.pull, ...Object.keys(pulls(about)).filter((p) => p !== s.pull)] });
+    worker.postMessage({ job: mine, tris, at: about.at, reach: about.reach, cube: about.cube, top: about.top, scales: SCALES.map((v) => [v, v / about.now]), rests: about.rests, weight: about.weight, lean: about.lean, grabs: about.grabs, order: [s.pull, ...Object.keys(pulls(about)).filter((p) => p !== s.pull)] });
   }
   const renew = () => { if (known.old) study(spec().tris, spec()); }; // the size changed since the last answer
   function when(ready, then) { const mine = run, test = () => { if (mine !== run) return; if (known.failed) { waiting = null; return lost(); } if (ready()) { waiting = null; then(); } }; waiting = test; test(); }
@@ -68,7 +67,7 @@
     else { const top = H < 1000 ? $('leave').offsetTop + $('leave').offsetHeight : 0; /* clear of the buttons */ if (W < 820) view.room(0, top, W, H - c.offsetHeight - top); else view.room(c.offsetLeft + c.offsetWidth, top, W - c.offsetLeft - c.offsetWidth, H - top); }
   }
   function hang(moving) { const at = view.spots(moving); document.querySelectorAll('#hung button').forEach((b) => { const p = at[b.dataset.part]; Object.assign(b.style, { left: p.x + 'px', top: p.y + 'px', width: p.w + 'px', height: p.h + 'px' }); }); }
-  const place = (p, ready = true) => view.load(p.key, p.tris, { at: [0, 0, 0], mid: [0, 0, 0], ...{ at: p.at, mid: p.mid, out: p.out }, ...p.grabs?.[s.pull], screws: p.screws || [], weight: s.pull === 'lean' ? p.lean : p.weight, table: p.table, load: ready ? kind() : 'scale', ready, deep: p.now?.[0], thick: p.now?.[1] });
+  const place = (p, ready = true) => view.load(p.key, p.tris, { at: [0, 0, 0], mid: [0, 0, 0], ...{ at: p.at, mid: p.mid, out: p.out }, ...p.grabs?.[s.pull], screws: p.screws || [], weight: s.pull === 'lean' ? p.lean : p.weight, table: p.table, load: ready ? kind() : 'scale', ready, k: (p.now || 100) / 100 });
 
   function load(way, count, done) { // add load until it breaks; the part is already on the wall
     const now = known.pulls[s.pull], r = now.holds[way], mine = run, time = view.calm.matches ? 0 : 2600; let start = null;
@@ -115,14 +114,14 @@
         own.weight = seat; own.pulls = { ...(s.table ? OWN.tablePulls : OWN.pulls) }; if (!seat) delete own.pulls.top; if (!own.lean) delete own.pulls.lean;
         let high = 0; for (let i = 2; i < own.tris.length; i += 3) high = Math.max(high, own.tris[i]);
         own.low = s.table && !!own.lean && hit.point[2] < 0.25 * high; // tapped the base, where nothing can bend: a phone set down there leans on the back
-        s.pull = own.lean && (own.low || hit.normal[2] < 0.5) ? 'lean' : s.table || (seat && hit.normal[1] > 0.5) ? 'top' : 'down'; s.way = 'back'; own.sizes = {}; own.now = [100]; own.base = { ...own }; study(own.tris, own); go('pull');
+        s.pull = own.lean && (own.low || hit.normal[2] < 0.5) ? 'lean' : s.table || (seat && hit.normal[1] > 0.5) ? 'top' : 'down'; s.way = 'back'; own.sizes = {}; own.now = 100; own.base = { ...own }; study(own.tris, own); go('pull');
       });
     },
     pull() {
-      const p = spec(), show = () => { place(p); view.onWall(s.pull); }, resized = () => { p.start = p.now; show(); if ($('whole')) $('whole').textContent = big(p.tris); }; resized();
-      const ask = () => { const title = p.pulls ? 'How will it get used?' : 'Which way will it get pulled?'; const note = () => (p.low && s.pull === 'top' ? 'This spot sits right on the table, so weight here only squashes it.' : p === own ? sized(p) : p.note || ''); say(title, note(), choices(title, 'pull', pulls(p), s.pull) + sliders(p), 'Put it on the printer'); slide(p, resized); picked((v) => { s.pull = v; show(); $('text').innerHTML = note(); fit(); }); };
+      const p = spec(), show = () => { place(p); view.onWall(s.pull); }, resized = () => { p.start = p.now; show(); }; resized();
+      const ask = () => { const title = p.pulls ? 'How will it get used?' : 'Which way will it get pulled?'; const note = () => (p.low && s.pull === 'top' ? 'This spot sits right on the table, so weight here only squashes it.' : p.note || ''); say(title, note(), choices(title, 'pull', pulls(p), s.pull) + scaler(p), 'Put it on the printer'); slide(p, resized); picked((v) => { s.pull = v; show(); $('text').innerHTML = note(); fit(); }); };
       if (s.part === 'own' || s.pull !== p.pull) return ask(); // built-in parts have an obvious use, so it's already picked
-      say(p.use, p.note || '', sliders(p) + '<button type="button" class="plain" id="change">Change how it’s used</button>', 'Put it on the printer');
+      say(p.use, p.note || '', scaler(p) + '<button type="button" class="plain" id="change">Change how it’s used</button>', 'Put it on the printer');
       slide(p, resized); $('change').onclick = () => { ask(); $('body').querySelector('input:checked').focus({ preventScroll: true }); };
     },
     way() {
@@ -166,12 +165,9 @@
       }; });
     },
     size() {
-      const p = spec(), start = most(p, first(p));
-      say('Change the size.', 'What breaks it, printed the strongest way.', `${sliders(p)}<p id="was"></p>`, 'See how to print it');
-      const lay = () => {
-        place(p); view.onWall(s.pull); put($('weight'), most(p, p.now)); const same = first(p).every((v, i) => v === p.now[i]);
-        $('was').innerHTML = same ? (p === own ? sized(p) : 'Drag to see the weight change.') : `${p === own ? `${sized(p)} ` : ''}It was ${about(start)} at the first size.`; fit();
-      };
+      const p = spec(), start = most(p, p.start);
+      say('Change the size.', 'What breaks it, printed the strongest way.', `${scaler(p)}<p id="was"></p>`, 'See how to print it');
+      const lay = () => { place(p); view.onWall(s.pull); put($('weight'), most(p, p.now)); $('was').innerHTML = p.now === p.start ? '&nbsp;' : `It was ${about(start)} at ${p.start}%.`; fit(); };
       $('weight').hidden = false; $('weight').className = ''; lay(); slide(p, lay);
     },
   };
@@ -185,10 +181,10 @@
   const units = () => { $('unit').textContent = `Show ${s.step === 'pull' ? (unit === 'lb' ? 'cm' : 'inches') : unit === 'lb' ? 'kg' : 'lb'}`; view?.unit(unit, reading ? amount(reading) : '0'); };
   $('unit').addEventListener('click', () => {
     unit = unit === 'lb' ? 'kg' : 'lb'; try { localStorage.setItem('unit', unit); } catch { /* it just won't be remembered */ }
-    document.querySelectorAll('[data-kg]').forEach((e) => { e.textContent = +e.dataset.kg ? weight(+e.dataset.kg) : `0\u00a0${unit}`; }); document.querySelectorAll('[data-mm]').forEach((e) => { e.textContent = long(+e.dataset.mm); }); if ($('whole')) $('whole').textContent = big(own.tris); units();
+    document.querySelectorAll('[data-kg]').forEach((e) => { e.textContent = +e.dataset.kg ? weight(+e.dataset.kg) : `0\u00a0${unit}`; }); document.querySelectorAll('[data-mm]').forEach((e) => { e.textContent = long(+e.dataset.mm); });  units();
   });
   $('leave').addEventListener('click', () => go('home'));
-  function choose(id) { s.part = id; s.pull = PARTS[id].pull; s.way = 'back'; resize(PARTS[id], PARTS[id].size); study(PARTS[id].tris, PARTS[id]); go('pull'); }
+  function choose(id) { s.part = id; s.pull = PARTS[id].pull; s.way = 'back'; PARTS[id].sizes = {}; resize(PARTS[id], 100); study(PARTS[id].tris, PARTS[id]); go('pull'); }
 
   const TROUBLE = { kind: 'That file is not an STL. Export your part as STL and try again.', empty: 'That file is empty.', size: 'That part is smaller than 5 mm or bigger than 1 meter. Check that it was exported in millimeters.', big: 'That file is too detailed. Export it with fewer triangles and try again.' };
   async function openFile(file) {
@@ -202,8 +198,11 @@
 
   function start(saved) {
     try { view = makeScene($('view')); } catch (e) { console.error(e); $('home').hidden = true; $('problem').hidden = false; return; }
-    units(); view.whenTurned(() => { if (s.step === 'home') hang(true); });
-    for (const p of Object.values(PARTS)) resize(p, p.size);
+    units(); view.whenDrawn((lines) => { // measurements drawn on the part itself, on the screens where its size can change
+      const on = ['pull', 'size'].includes(s.step), box = $('sizes'); box.toggleAttribute('hidden', !on); if (!on || !lines) return; const from = app.clientWidth < 820 ? 0 : $('card').offsetLeft + $('card').offsetWidth;
+      box.innerHTML = lines.map(({ a, b }) => { const d = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, n = [(b[1] - a[1]) / d * 6, -(b[0] - a[0]) / d * 6], P = (p, k) => `${(p[0] + n[0] * k).toFixed(1)} ${(p[1] + n[1] * k).toFixed(1)}`; return `<path d="M${P(a, 0)}L${P(b, 0)}M${P(a, 1)}L${P(a, -1)}M${P(b, 1)}L${P(b, -1)}"/>`; }).join('') + lines.map(({ to, mm }) => { const t = unit === 'kg' ? `${+(mm / 10).toFixed(1)} cm` : `${+(mm / 25.4).toFixed(1)} in`, w = t.length * 8.4 + 14, x = Math.max(from + w / 2 + 6, Math.min(app.clientWidth - w / 2 - 6, to[0])); return `<g transform="translate(${x.toFixed(1)} ${to[1].toFixed(1)})"><rect x="${-w / 2}" y="-13" width="${w}" height="26" rx="3"/><text y="5.5">${t}</text></g>`; }).join('');
+    }); view.whenTurned(() => { if (s.step === 'home') hang(true); });
+    for (const p of Object.values(PARTS)) resize(p, 100);
     $('hung').innerHTML = Object.entries(PARTS).map(([id, p]) => `<button type="button" data-part="${id}"><span>${p.name}</span></button>`).join('');
     document.querySelectorAll('[data-part]').forEach((b) => b.addEventListener('click', () => choose(b.dataset.part)));
     go('home', true); new ResizeObserver(fit).observe(app); new ResizeObserver(() => { if (s.step !== 'home') fit(); }).observe($('card')); document.fonts?.ready.then(fit);
